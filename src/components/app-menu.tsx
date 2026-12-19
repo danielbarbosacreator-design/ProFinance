@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Logo } from "@/components/logo";
+import { usePathname } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 
-type Panel = null | "menu" | "add";
+type Panel = null | "add";
 
 const MENU = [
   { href: "/painel", label: "Início", icon: "M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10", back: true },
@@ -25,8 +25,34 @@ function Icon({ d, size = 20 }: { d: string; size?: number }) {
   );
 }
 
-/** Barra flutuante de baixo (Início, +, Menu), com a folha do "+" e o menu lateral. */
-export function AppMenu({ signOut }: { signOut: () => Promise<void> }) {
+const tabClass = (on: boolean) =>
+  `press flex w-16 flex-col items-center gap-1 text-[11px] transition-colors ${on ? "font-semibold text-ink" : "font-medium text-muted hover:text-ink"}`;
+
+function ActiveTab({ href, children }: { href: string; children: (active: boolean) => React.ReactNode }) {
+  const path = usePathname();
+  return <>{children(path === href || path.startsWith(`${href}/`))}</>;
+}
+
+function HomeTab({ onClick, active }: { onClick: (e: React.MouseEvent) => void; active: boolean }) {
+  return (
+    <Link href="/painel" onClick={onClick} transitionTypes={["nav-back"]} aria-current={active ? "page" : undefined} className={tabClass(active)}>
+      <Icon d={MENU[0].icon} size={22} />
+      Início
+    </Link>
+  );
+}
+
+function CardsTab({ active }: { active: boolean }) {
+  return (
+    <Link href="/cartoes" transitionTypes={["nav-forward"]} aria-current={active ? "page" : undefined} className={tabClass(active)}>
+      <Icon d="M3 7.5A2.5 2.5 0 015.5 5h13A2.5 2.5 0 0121 7.5v9a2.5 2.5 0 01-2.5 2.5h-13A2.5 2.5 0 013 16.5zM3 10h18M7 15h3" size={22} />
+      Cartões
+    </Link>
+  );
+}
+
+/** Barra flutuante de baixo (Início, +, Cartões) e a folha do "+". Ajustes e Sair ficam na foto, no topo do Início. */
+export function AppMenu() {
   const [panel, setPanel] = useState<Panel>(null);
   const close = () => setPanel(null);
 
@@ -61,10 +87,9 @@ export function AppMenu({ signOut }: { signOut: () => Promise<void> }) {
         className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
       >
         <div className="flex h-[68px] items-center justify-between rounded-[34px] border border-veil/10 bg-bar px-6 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.9)]">
-          <Link href="/painel" onClick={onHome} transitionTypes={["nav-back"]} className="press flex w-16 flex-col items-center gap-1 text-[11px] font-semibold text-ink">
-            <Icon d={MENU[0].icon} size={22} />
-            Início
-          </Link>
+          <Suspense fallback={<HomeTab onClick={onHome} active={false} />}>
+            <ActiveTab href="/painel">{(on) => <HomeTab onClick={onHome} active={on} />}</ActiveTab>
+          </Suspense>
           <button
             type="button"
             onClick={() => setPanel("add")}
@@ -76,15 +101,9 @@ export function AppMenu({ signOut }: { signOut: () => Promise<void> }) {
               <path d="M12 5v14M5 12h14" />
             </svg>
           </button>
-          <button
-            type="button"
-            onClick={() => setPanel("menu")}
-            aria-expanded={panel === "menu"}
-            className="press flex w-16 flex-col items-center gap-1 text-[11px] font-medium text-muted hover:text-ink"
-          >
-            <Icon d="M4 8h16M4 16h10" size={22} />
-            Menu
-          </button>
+          <Suspense fallback={<CardsTab active={false} />}>
+            <ActiveTab href="/cartoes">{(on) => <CardsTab active={on} />}</ActiveTab>
+          </Suspense>
         </div>
       </nav>
 
@@ -134,46 +153,6 @@ export function AppMenu({ signOut }: { signOut: () => Promise<void> }) {
         </button>
       </section>
 
-      {/* Menu lateral */}
-      <nav
-        aria-label="Menu"
-        inert={panel !== "menu"}
-        className={`fixed inset-y-0 left-0 z-50 flex w-[82%] max-w-xs flex-col rounded-r-[32px] border-r border-veil/[0.08] bg-gradient-to-b from-sheet-from to-sheet-to px-4 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] shadow-2xl transition-[transform,visibility] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
-          panel === "menu" ? "visible translate-x-0" : "invisible -translate-x-full"
-        }`}
-      >
-        <div className="flex items-center justify-between px-1.5">
-          <Logo />
-          <button type="button" onClick={close} aria-label="Fechar menu" className="press flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-field hover:text-ink">
-            <Icon d="M6 6l12 12M18 6L6 18" size={18} />
-          </button>
-        </div>
-        <ul className="mt-8 space-y-1">
-          {MENU.map((i, n) => (
-            <li key={i.href} className={panel === "menu" ? "rise" : "opacity-0"} style={{ "--d": `${80 + n * 40}ms` } as React.CSSProperties}>
-              <Link
-                href={i.href}
-                transitionTypes={[i.back ? "nav-back" : "nav-forward"]}
-                onClick={close}
-                className="press flex items-center gap-3 rounded-[18px] p-2.5 text-[15px] font-medium hover:bg-field"
-              >
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-veil/[0.07]">
-                  <Icon d={i.icon} size={18} />
-                </span>
-                {i.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <form action={signOut} className="mt-auto">
-          <button className="press flex w-full items-center gap-3 rounded-[18px] p-2.5 text-[15px] font-medium text-muted hover:bg-field hover:text-ink">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-veil/[0.07]">
-              <Icon d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 16l-4-4 4-4M6 12h10" size={18} />
-            </span>
-            Sair
-          </button>
-        </form>
-      </nav>
     </>
   );
 }

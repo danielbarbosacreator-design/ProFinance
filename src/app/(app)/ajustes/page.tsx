@@ -12,6 +12,7 @@ import { BalanceForm, GoalForm, NewEnvironmentForm } from "./finance-settings";
 import { SettingsForm } from "./settings-form";
 import { AvatarPicker } from "./avatar-picker";
 import { ReminderSettings } from "./reminder-settings";
+import { signOut } from "../session-actions";
 
 export const metadata: Metadata = { title: "Ajustes" };
 
@@ -105,6 +106,15 @@ async function Settings() {
           </Card>
         </>
       )}
+
+      <form action={signOut}>
+        <button className="press flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-veil/10 bg-veil/[0.04] text-sm font-medium text-muted hover:text-ink">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 16l-4-4 4-4M6 12h10" />
+          </svg>
+          Sair da conta
+        </button>
+      </form>
     </div>
   );
 }
