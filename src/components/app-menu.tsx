@@ -110,7 +110,7 @@ export function AppMenu({ signOut }: { signOut: () => Promise<void> }) {
             onClick={close}
             className="press flex h-[104px] flex-col justify-between rounded-[22px] bg-ink p-3.5 text-paper"
           >
-            <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-black/10">
+            <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-paper/15">
               <Icon d={MENU[1].icon} size={18} />
             </span>
             <span className="font-semibold">Lançar entrada</span>
