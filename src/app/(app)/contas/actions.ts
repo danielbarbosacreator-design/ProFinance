@@ -138,7 +138,7 @@ export async function saveBill(_prev: ActionState, formData: FormData): Promise<
     .insert({ ...fields, household_id: householdId, created_by: user.id, recurring_rule_id: ruleId });
   if (error) return { error: friendly(error.message) };
 
-  redirect(`/contas?mes=${referenceMonth.slice(0, 7)}`);
+  redirect(`/painel?mes=${referenceMonth.slice(0, 7)}`);
 }
 
 /** Remove a conta sem sair da tela (usado na lista da tela inicial). */

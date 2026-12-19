@@ -101,9 +101,6 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
             </Link>
           </div>
         </div>
-        <Link href="/contas/nova" className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-on-brand hover:brightness-110">
-          + Adicionar
-        </Link>
       </div>
 
       {/* Cartão principal: quanto entra, quanto sai, o que sobra */}
@@ -127,14 +124,21 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
         )}
       </section>
 
+      {/* Atalhos: entrada (dinheiro que entra) e conta a pagar (dinheiro que sai) */}
+      <div className="grid grid-cols-2 gap-3">
+        <Link href={`/contas/nova?mes=${ym}&tipo=receber`} className="rounded-2xl bg-brand px-4 py-3.5 text-center font-semibold text-on-brand hover:brightness-110">
+          ↓ Lançar entrada
+        </Link>
+        <Link href={`/contas/nova?mes=${ym}&tipo=pagar`} className="rounded-2xl border border-line bg-card px-4 py-3.5 text-center font-semibold hover:border-muted">
+          ↑ Lançar conta
+        </Link>
+      </div>
+
       {s.outDone > s.inDone && (
-        <div className="flex items-start justify-between gap-4 rounded-2xl border border-warn/30 bg-warn-soft px-5 py-4">
+        <div className="rounded-2xl border border-warn/30 bg-warn-soft px-5 py-4">
           <p className="text-sm text-warn">
-            Já saiu {formatBRL(s.outDone)} este mês, mas só {formatBRL(s.inDone)} está marcado como recebido. O que já entrou, marque em <strong>Recebi</strong> (em A receber); o que ainda não foi lançado, lance aqui.
+            Já saiu {formatBRL(s.outDone)} este mês, mas só {formatBRL(s.inDone)} está marcado como recebido. O que já caiu na conta, marque em <strong>Recebi</strong>; o que ainda não foi lançado, use <strong>Lançar entrada</strong>.
           </p>
-          <Link href={`/contas/nova?mes=${ym}&tipo=receber`} className="shrink-0 rounded-full bg-warn px-3 py-1.5 text-xs font-semibold text-paper hover:brightness-110">
-            Lançar entrada
-          </Link>
         </div>
       )}
 
@@ -172,15 +176,15 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
         ) : (
           <p className="py-8 text-center text-sm text-muted">Nenhuma conta em aberto.</p>
         )}
-        <Link href="/contas/nova" className="-mx-5 mt-1 block border-t border-line py-3.5 text-center text-sm font-semibold text-brand hover:bg-field">
+        <Link href={`/contas/nova?mes=${ym}&tipo=pagar`} className="-mx-5 mt-1 block border-t border-line py-3.5 text-center text-sm font-semibold text-brand hover:bg-field">
           + Adicionar conta
         </Link>
       </section>
 
       {toReceive.length > 0 && (
-        <section className="rounded-3xl border border-line bg-card px-5 pt-5 pb-1">
+        <section className="rounded-3xl border border-line bg-card px-5 pt-5">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-lg font-semibold">A receber</h2>
+            <h2 className="text-lg font-semibold">Entradas a receber</h2>
             <p className="money font-semibold">{formatBRL(restOf(toReceive))}</p>
           </div>
           <ul className="mt-1 divide-y divide-line">
@@ -188,6 +192,9 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
               <BillItem key={b.id} bill={b} today={today} />
             ))}
           </ul>
+          <Link href={`/contas/nova?mes=${ym}&tipo=receber`} className="-mx-5 mt-1 block border-t border-line py-3.5 text-center text-sm font-semibold text-brand hover:bg-field">
+            + Lançar entrada
+          </Link>
         </section>
       )}
 

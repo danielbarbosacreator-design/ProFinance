@@ -196,3 +196,28 @@ export async function getCategoriesFor(kind: "expense" | "income") {
 }
 
 export { monthRange };
+
+export type IncomeSource = { name: string; environmentId: string };
+
+/**
+ * Origens de entrada para sugerir no formulário: as já usadas (mais recentes primeiro)
+ * e os ambientes de negócio (ex.: Pro Creator). Nada inventado: tudo vem dos dados do casal.
+ */
+export async function getIncomeSources(environments: Environment[]): Promise<IncomeSource[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("bills")
+    .select("description, environment_id, created_at")
+    .eq("direction", "receivable")
+    .order("created_at", { ascending: false })
+    .limit(200);
+  const seen = new Map<string, IncomeSource>();
+  for (const e of environments.filter((x) => x.kind === "business")) {
+    seen.set(e.name.toLowerCase(), { name: e.name, environmentId: e.id });
+  }
+  for (const r of data ?? []) {
+    const key = String(r.description).trim().toLowerCase();
+    if (key && !seen.has(key)) seen.set(key, { name: String(r.description).trim(), environmentId: r.environment_id as string });
+  }
+  return [...seen.values()].slice(0, 8);
+}
