@@ -167,7 +167,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
           {paidPct !== null && (
             <div className="relative h-[78px] w-[78px] shrink-0" role="img" aria-label={`${paidPct}% das contas do mês já pagas`}>
               <svg width="78" height="78" viewBox="0 0 78 78" aria-hidden="true">
-                <circle cx="39" cy="39" r={R} fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="6" />
+                <circle cx="39" cy="39" r={R} fill="none" stroke="var(--color-veil)" strokeOpacity="0.1" strokeWidth="6" />
                 <circle
                   cx="39"
                   cy="39"
@@ -295,7 +295,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
             ))}
           </div>
           <p className="mt-3.5 text-xs text-muted">
-            {hasCurrent ? "Semana atual em branco. " : ""}Total pendente {formatBRL(sumLeft(toPay))}
+            {hasCurrent ? "Semana atual em destaque. " : ""}Total pendente {formatBRL(sumLeft(toPay))}
             {outside > 0 ? `, sendo ${formatBRL(outside)} sem data ou de outros meses` : ""}.
           </p>
         </section>
