@@ -59,7 +59,7 @@ export async function deleteBill(billId: string): Promise<void> {
   await requireUser();
   const supabase = await createClient();
   await supabase.from("bills").delete().eq("id", billId);
-  redirect("/contas");
+  redirect("/painel");
 }
 
 export async function saveBill(_prev: ActionState, formData: FormData): Promise<ActionState> {

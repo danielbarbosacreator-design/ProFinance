@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { BillItem } from "@/components/finance/bill-item";
-import { goalProgress, isOverdue, type Bill } from "@/lib/finance/calc";
-import { currentGoal, getBillsForMonth, getBusinessEntries, getGoals, getOpenBills, loadContext, monthRange } from "@/lib/finance/data";
+import { isOverdue, type Bill } from "@/lib/finance/calc";
+import { getBillsForMonth, getBusinessEntries, getOpenBills, loadContext, monthRange } from "@/lib/finance/data";
 import { monthSummary } from "@/lib/finance/overview";
 import { monthLabel } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
@@ -52,11 +52,10 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
   const { month, today, household, user } = ctx;
   const { start, end } = monthRange(month);
 
-  const [monthBills, openBills, monthEntries, goals] = await Promise.all([
+  const [monthBills, openBills, monthEntries] = await Promise.all([
     getBillsForMonth(month, null),
     getOpenBills(null),
     getBusinessEntries(start, end),
-    getGoals(),
   ]);
 
   const s = monthSummary(monthBills, monthEntries);
@@ -70,16 +69,6 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
   const paid = monthBills.filter((b) => b.direction === "payable" && b.status === "paid");
   const lateCount = toPay.filter((b) => isOverdue(b, today)).length;
   const unknownToPay = toPay.filter((b) => b.amountCents === null).length;
-
-  const goal = currentGoal(goals, today);
-  const businessIds = new Set(ctx.environments.filter((e) => e.kind === "business").map((e) => e.id));
-  let goalToday: number | null = null;
-  if (goal && today >= goal.startsOn && today <= goal.endsOn) {
-    const todays = (await getBusinessEntries(today, today)).filter((e) =>
-      goal.environmentId ? e.environmentId === goal.environmentId : businessIds.has(e.environmentId),
-    );
-    goalToday = goalProgress(goal, todays, today).days.find((d) => d.date === today)?.netCents ?? 0;
-  }
 
   const myName = household.members.find((m) => m.userId === user.id)?.name ?? "";
   const firstName = myName === "Sem nome" ? "" : myName.split(" ")[0];
@@ -136,20 +125,6 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
           ↑ Lançar conta
         </Link>
       </div>
-
-      {goal && goalToday !== null && (
-        <Link href={`/projecao?mes=${ym}`} className="flex items-center justify-between rounded-2xl border border-line bg-card px-5 py-4 hover:border-muted">
-          <div>
-            <p className="text-xs text-muted">Lucro de hoje</p>
-            <p className="money mt-0.5 font-semibold">
-              {formatBRL(goalToday)} <span className="font-normal text-muted">/ meta {formatBRL(goal.dailyMinCents)}</span>
-            </p>
-          </div>
-          <span className={`text-sm font-medium ${goalToday >= goal.dailyMinCents ? "text-brand" : "text-muted"}`}>
-            {goalToday >= goal.dailyMinCents ? "✓ batida" : "Projeção ›"}
-          </span>
-        </Link>
-      )}
 
       {/* Entradas: o que entra no mês (clientes, Pro Creator…) */}
       <section id="entradas" className="scroll-mt-20 rounded-3xl border border-line bg-card px-5 pt-5">
@@ -212,13 +187,6 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
         </details>
       )}
 
-      <p className="pb-2 text-center text-xs text-muted">
-        Filtros, calendário e detalhes em{" "}
-        <Link href={`/contas?mes=${ym}`} className="underline underline-offset-2 hover:text-ink">
-          Contas
-        </Link>
-        .
-      </p>
     </div>
   );
 }
