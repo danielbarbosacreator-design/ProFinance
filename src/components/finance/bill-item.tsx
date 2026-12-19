@@ -32,6 +32,10 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
 
   // Um toque paga o que falta, com data de hoje. Sem valor informado, abre o painel para digitar.
   function quickPay() {
+    if (paying) {
+      setPaying(false);
+      return;
+    }
     if (bill.amountCents === null) {
       setPaying((v) => !v);
       return;

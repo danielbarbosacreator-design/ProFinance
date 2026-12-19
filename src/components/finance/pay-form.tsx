@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { payBill, type ActionState } from "@/app/(app)/contas/actions";
 import { FormMessage, SubmitButton, inputClass } from "@/components/ui";
 
@@ -13,8 +13,18 @@ type PayProps = { billId: string; remainingCents: number | null; receivable: boo
 /** Formulário de pagamento (valor + data). Valor menor que o total = pagamento parcial. */
 export function PayPanel({ billId, remainingCents, receivable, today, onClose }: PayProps & { onClose: () => void }) {
   const [state, action] = useActionState<ActionState, FormData>(payBill, {});
+  // Depois de registrar, mostra o ✓ por um instante e fecha sozinho.
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    if (!state.savedAt) return;
+    const t = window.setTimeout(() => closeRef.current(), 1400);
+    return () => window.clearTimeout(t);
+  }, [state.savedAt]);
   if (state.savedAt) {
-    return <p className="mt-2 rounded-lg bg-brand-soft px-3 py-2 text-sm font-medium text-brand-ink">✓ {receivable ? "Recebimento" : "Pagamento"} registrado</p>;
+    return <p className="rise mt-2 rounded-lg bg-paid-soft px-3 py-2 text-sm font-medium text-paid-ink">✓ {receivable ? "Recebimento" : "Pagamento"} registrado</p>;
   }
   return (
     <form action={action} className="mt-2 w-full space-y-2 rounded-xl border border-line bg-field p-3">

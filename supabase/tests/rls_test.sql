@@ -167,3 +167,20 @@ begin
   exception when check_violation then null;
   end;
 end $$;
+
+-- lembretes: cada um vê só as próprias assinaturas; chave privada nunca sai
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+select public.save_push_subscription('https://push.exemplo.com/a-' || repeat('x', 20), repeat('p', 60), repeat('a', 20), 'teste');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+do $$ begin assert (select count(*) from public.push_subscriptions) = 0, 'FALHOU: viu assinatura de outra pessoa'; end $$;
+select pg_temp.expect_error($q$ select * from private.push_config $q$, 'permission denied');
+select pg_temp.expect_error($q$ insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values ('00000000-0000-0000-0000-00000000000c', 'https://x.com/1', repeat('p', 60), repeat('a', 20)) $q$, 'permission denied');
+-- mesmo aparelho, outra conta: a assinatura passa a ser de quem entrou por último
+select public.save_push_subscription('https://push.exemplo.com/a-' || repeat('x', 20), repeat('p', 60), repeat('a', 20), 'teste');
+do $$ begin assert (select count(*) from public.push_subscriptions) = 1, 'FALHOU: assinatura não trocou de dono'; end $$;
+reset role; set role anon;
+select pg_temp.expect_error($q$ select public.push_public_key() $q$, 'permission denied');
+reset role;
+do $$ begin assert (select count(*) from public.push_subscriptions) = 1, 'FALHOU: assinatura duplicada'; end $$;
+\echo 'OK: lembretes isolados por pessoa'
