@@ -18,7 +18,7 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
   const late = isOverdue(bill, today);
 
   const when = bill.status === "paid"
-    ? receivable ? "recebido" : "pago"
+    ? receivable ? "✓ recebido" : "✓ pago"
     : late
       ? `venceu ${shortDate(bill.dueDate!)}`
       : bill.dueDate
@@ -37,18 +37,26 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
           {receivable ? "↓" : "↑"}
         </span>
         <div className="min-w-0 flex-1">
-          <Link href={`/contas/${bill.id}`} className="block truncate font-medium">
+          <Link href={`/contas/${bill.id}`} className="line-clamp-2 break-words font-medium leading-snug">
             {bill.description}
           </Link>
-          <p className={`text-xs ${late ? "text-coral" : "text-muted"}`}>
+          <p className={`text-xs ${late ? "text-coral" : bill.status === "paid" && receivable ? "text-brand" : "text-muted"}`}>
             {when}
             {bill.installmentNumber && bill.installmentTotal ? ` · ${bill.installmentNumber}/${bill.installmentTotal}` : ""}
             {bill.status === "renegotiating" ? " · renegociar" : ""}
           </p>
         </div>
         <div className="text-right">
-          <p className={`money text-sm font-semibold ${bill.amountCents === null ? "text-muted" : bill.status === "paid" ? "text-muted line-through decoration-1" : ""}`}>
-            {bill.amountCents === null ? "a informar" : formatBRL(open && rest !== null ? rest : bill.amountCents)}
+          <p
+            className={`money whitespace-nowrap text-sm font-semibold ${
+              bill.amountCents === null ? "font-normal text-muted" : bill.status === "paid" ? (receivable ? "text-brand" : "text-muted") : ""
+            }`}
+          >
+            {bill.amountCents === null
+              ? bill.status === "paid"
+                ? "sem valor"
+                : "a informar"
+              : `${bill.status === "paid" && receivable ? "+ " : ""}${formatBRL(open && rest !== null ? rest : bill.amountCents)}`}
           </p>
           {open && bill.paidCents > 0 && <p className="text-[11px] text-muted">parcial</p>}
         </div>
