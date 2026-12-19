@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PageTransition } from "@/components/motion/page-transition";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
-import { getHousehold, getMyIncome, requireUser } from "@/lib/data";
+import { getHousehold, requireUser } from "@/lib/data";
 import { getEnvironments, getGoals } from "@/lib/finance/data";
 import { shortDate, todayISO } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
@@ -11,6 +11,7 @@ import { deleteGoal } from "./actions";
 import { BalanceForm, GoalForm, NewEnvironmentForm } from "./finance-settings";
 import { SettingsForm } from "./settings-form";
 import { AvatarPicker } from "./avatar-picker";
+import { ReminderSettings } from "./reminder-settings";
 
 export const metadata: Metadata = { title: "Ajustes" };
 
@@ -29,7 +30,7 @@ export default function SettingsPage() {
 
 async function Settings() {
   const user = await requireUser();
-  const [household, income] = await Promise.all([getHousehold(user.id), getMyIncome()]);
+  const household = await getHousehold(user.id);
   const me = household?.members.find((m) => m.userId === user.id);
   const [environments, goals] = household ? await Promise.all([getEnvironments(), getGoals()]) : [[], []];
   const today = todayISO();
@@ -40,18 +41,18 @@ async function Settings() {
         <AvatarPicker url={me?.avatarUrl ?? null} name={me?.name && me.name !== "Sem nome" ? me.name : user.email} />
       </Card>
 
+      <ReminderSettings />
+
       <Card>
-        <h2 className="mb-4 font-semibold">Perfil e casal</h2>
+        <h2 className="mb-4 font-semibold">Perfil</h2>
         <SettingsForm
           householdName={household?.name ?? ""}
           displayName={me?.name ?? user.email.split("@")[0]}
-          income={income ? (income / 100).toFixed(2).replace(".", ",") : ""}
-          defaultSplit={household?.defaultSplit ?? "equal"}
           hasHousehold={Boolean(household)}
         />
         {household && household.members.length < 2 && (
           <Link href="/inicio" className="mt-4 block text-sm font-medium text-brand">
-            Convidar meu par →
+            Convidar alguém (cônjuge, sócio…) →
           </Link>
         )}
       </Card>

@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "ProFinance", template: "%s · ProFinance" },
-  description: "O dinheiro do casal, combinado do jeito de vocês.",
+  description: "Seu dinheiro num olhar: quanto entra, quanto sai e o que falta pagar.",
   applicationName: "ProFinance",
   appleWebApp: { capable: true, title: "ProFinance", statusBarStyle: "black" },
   formatDetection: { telephone: false },

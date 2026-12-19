@@ -1,11 +1,11 @@
 // Traduz os códigos de erro do banco (raise exception '...') para mensagens em português.
 const MESSAGES: Record<string, string> = {
   not_authenticated: "Sua sessão expirou. Entre de novo.",
-  already_in_household: "Você já faz parte de um casal.",
-  household_full: "Esse casal já tem duas pessoas.",
-  no_household: "Crie seu casal antes de continuar.",
+  already_in_household: "Você já faz parte de um espaço.",
+  household_full: "Esse espaço já tem duas pessoas.",
+  no_household: "Crie seu espaço antes de continuar.",
   invalid_invite: "Esse convite é inválido, já foi usado ou expirou.",
-  payer_not_member: "Quem pagou precisa fazer parte do casal.",
+  payer_not_member: "Quem pagou precisa fazer parte do espaço.",
   private_must_be_own: "Gasto privado só pode ser lançado por quem pagou.",
   invalid_category: "Categoria inválida.",
   invalid_account: "Conta inválida.",

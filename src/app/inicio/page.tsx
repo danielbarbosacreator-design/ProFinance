@@ -30,8 +30,8 @@ async function Onboarding() {
   if (!household) {
     return (
       <div className="mt-12">
-        <h1 className="text-3xl font-semibold tracking-tight">Vamos criar o espaço de vocês</h1>
-        <p className="mt-2 text-muted">Depois você convida seu par com um link.</p>
+        <h1 className="text-3xl font-semibold tracking-tight">Vamos criar seu espaço</h1>
+        <p className="mt-2 text-muted">Se quiser, depois você convida alguém para acompanhar junto: cônjuge, sócio ou quem divide as contas com você.</p>
         <div className="mt-8">
           <CreateHouseholdForm suggestedName={user.email.split("@")[0]} />
         </div>
@@ -55,8 +55,8 @@ async function Onboarding() {
   return (
     <div className="mt-12 space-y-6">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Agora, convide seu par</h1>
-        <p className="mt-2 text-muted">O link vale por 7 dias e só pode ser usado uma vez.</p>
+        <h1 className="text-3xl font-semibold tracking-tight">Quer incluir alguém?</h1>
+        <p className="mt-2 text-muted">Cônjuge, sócio ou quem divide as contas com você. Vocês veem e editam as mesmas contas. O link vale por 7 dias e só pode ser usado uma vez.</p>
       </div>
       <Card>
         {invite ? (
@@ -70,7 +70,7 @@ async function Onboarding() {
         )}
       </Card>
       <Link href="/painel" className="block text-center text-sm font-medium text-brand">
-        Começar a usar sozinho(a) por enquanto →
+        Agora não, ir para o app →
       </Link>
     </div>
   );

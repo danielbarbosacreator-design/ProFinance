@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "ProFinance — finanças do casal",
+    name: "ProFinance",
     short_name: "ProFinance",
-    description: "O dinheiro do casal, num olhar: quanto entra e quanto sai.",
+    description: "Seu dinheiro num olhar: quanto entra e quanto sai.",
     lang: "pt-BR",
     start_url: "/painel",
     scope: "/",

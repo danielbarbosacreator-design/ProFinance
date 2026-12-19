@@ -36,7 +36,7 @@ async function Invite({ params }: { params: Promise<{ token: string }> }) {
         return (
           <div className="mt-16">
             <h1 className="text-2xl font-semibold tracking-tight">Você já tem acesso</h1>
-            <p className="mt-2 text-muted">Sua conta já está no espaço de vocês. Esse link não é mais necessário.</p>
+            <p className="mt-2 text-muted">Sua conta já está nesse espaço. Esse link não é mais necessário.</p>
             <Link href="/painel" className="press mt-6 flex h-14 items-center justify-center rounded-[18px] bg-ink font-semibold text-paper">
               Abrir o ProFinance
             </Link>
@@ -47,7 +47,7 @@ async function Invite({ params }: { params: Promise<{ token: string }> }) {
     return (
       <div className="mt-16">
         <h1 className="text-2xl font-semibold tracking-tight">Convite indisponível</h1>
-        <p className="mt-2 text-muted">Esse link já foi usado, expirou ou não existe. Peça um novo para seu par.</p>
+        <p className="mt-2 text-muted">Esse link já foi usado, expirou ou não existe. Peça um novo para quem te convidou.</p>
         <Link href="/entrar" className="press mt-6 flex h-12 items-center justify-center rounded-[16px] border border-veil/10 bg-veil/[0.05] text-sm font-medium">
           Já tenho acesso · Entrar
         </Link>
@@ -62,7 +62,7 @@ async function Invite({ params }: { params: Promise<{ token: string }> }) {
       <div>
         <p className="text-sm font-medium text-brand">Você foi convidado(a) para</p>
         <h1 className="mt-1 text-3xl font-semibold tracking-tight">{peek.household_name}</h1>
-        <p className="mt-2 text-muted">Organizem juntos os gastos, as divisões e as metas do casal.</p>
+        <p className="mt-2 text-muted">Vocês vão ver e editar as mesmas contas e entradas.</p>
       </div>
       <Card>
         {claims ? (

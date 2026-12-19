@@ -21,16 +21,24 @@ export async function saveSettings(_prev: SettingsState, formData: FormData): Pr
   const supabase = await createClient();
   const household = await getHousehold(user.id);
 
+  // Renda e divisão só mudam se vierem no formulário (a tela de Ajustes não mostra mais esses campos;
+  // os valores já salvos ficam como estão).
+  const hasIncome = formData.has("income");
+  const hasSplit = formData.has("default_split");
+  const householdUpdate = {
+    ...(hasSplit ? { default_split: defaultSplit } : {}),
+    ...(householdName ? { name: householdName.slice(0, 80) } : {}),
+  };
+
   const results = await Promise.all([
     supabase.from("profiles").update({ display_name: displayName.slice(0, 60) }).eq("id", user.id),
-    income === null
-      ? supabase.from("member_incomes").delete().eq("user_id", user.id)
-      : supabase.from("member_incomes").upsert({ user_id: user.id, monthly_income_cents: income, updated_at: new Date().toISOString() }),
-    household
-      ? supabase
-          .from("households")
-          .update({ default_split: defaultSplit, ...(householdName ? { name: householdName.slice(0, 80) } : {}) })
-          .eq("id", household.id)
+    !hasIncome
+      ? Promise.resolve({ error: null })
+      : income === null
+        ? supabase.from("member_incomes").delete().eq("user_id", user.id)
+        : supabase.from("member_incomes").upsert({ user_id: user.id, monthly_income_cents: income, updated_at: new Date().toISOString() }),
+    household && Object.keys(householdUpdate).length
+      ? supabase.from("households").update(householdUpdate).eq("id", household.id)
       : Promise.resolve({ error: null }),
   ]);
   if (results.some((r) => r.error)) return { error: "Não foi possível salvar. Tente de novo." };

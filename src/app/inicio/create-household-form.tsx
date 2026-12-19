@@ -17,22 +17,13 @@ export function CreateHouseholdForm({ suggestedName }: { suggestedName: string }
       </div>
       <div>
         <label htmlFor="name" className={labelClass}>
-          Nome do casal
+          Nome do espaço
         </label>
-        <input id="name" name="name" required placeholder="Ex.: Ana & Bruno" className={inputClass} />
-      </div>
-      <div>
-        <label htmlFor="income" className={labelClass}>
-          Sua renda mensal <span className="font-normal text-muted">(opcional)</span>
-        </label>
-        <input id="income" name="income" inputMode="decimal" placeholder="R$ 0,00" className={inputClass} />
-        <p className="mt-1.5 text-xs text-muted">
-          Usada só na divisão proporcional. Seu par não vê o valor, só a proporção da divisão.
-        </p>
+        <input id="name" name="name" required placeholder="Ex.: Finanças da família" className={inputClass} />
       </div>
       <FormMessage error={state.error} />
       <SubmitButton className="w-full" pendingText="Criando…">
-        Criar nosso espaço
+        Criar meu espaço
       </SubmitButton>
     </form>
   );

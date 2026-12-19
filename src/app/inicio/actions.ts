@@ -16,7 +16,7 @@ export async function createHousehold(_prev: FormState, formData: FormData): Pro
   const incomeRaw = String(formData.get("income") ?? "").trim();
 
   if (!displayName) return { error: "Diga como você quer ser chamado(a)." };
-  if (!name) return { error: "Dê um nome para o casal." };
+  if (!name) return { error: "Dê um nome para o seu espaço." };
   const income = incomeRaw ? parseBRL(incomeRaw) : null;
   if (incomeRaw && income === null) return { error: "Renda inválida. Ex.: 4.500,00" };
 
