@@ -73,7 +73,7 @@ export function BillForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
         <div>
           <label htmlFor="due_date" className={labelClass}>
             Vencimento <span className="font-normal text-muted">(opcional)</span>
@@ -95,7 +95,7 @@ export function BillForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
         <div>
           <label htmlFor="category_id" className={labelClass}>
             Categoria
