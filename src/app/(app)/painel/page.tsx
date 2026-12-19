@@ -236,7 +236,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
           <h2 className="text-lg font-semibold">Entradas</h2>
           <span className="money text-sm text-[#a1a1a6]">{formatBRL(s.inTotal)}</span>
         </div>
-        <div className="no-scrollbar -mx-4 mt-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6">
+        <div className="no-scrollbar -mx-4 mt-3 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:scroll-px-6 sm:px-6">
           {entries.map((b, i) => (
             <Link
               key={b.id}

@@ -94,8 +94,8 @@ export function AppMenu({ signOut }: { signOut: () => Promise<void> }) {
       <section
         aria-label="Adicionar"
         inert={panel !== "add"}
-        className={`fixed inset-x-0 bottom-0 z-50 mx-auto max-w-xl rounded-t-[32px] border-t border-white/10 bg-gradient-to-b from-[#1f1f22] to-[#131315] px-5 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-3 transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
-          panel === "add" ? "translate-y-0" : "translate-y-full"
+        className={`fixed inset-x-0 bottom-0 z-50 mx-auto max-w-xl rounded-t-[32px] border-t border-white/10 bg-gradient-to-b from-[#1f1f22] to-[#131315] px-5 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-3 transition-[transform,visibility] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
+          panel === "add" ? "visible translate-y-0" : "invisible translate-y-full"
         }`}
       >
         <div aria-hidden="true" className="mx-auto h-[5px] w-10 rounded-full bg-white/20" />
@@ -148,8 +148,8 @@ export function AppMenu({ signOut }: { signOut: () => Promise<void> }) {
       <nav
         aria-label="Menu"
         inert={panel !== "menu"}
-        className={`fixed inset-y-0 left-0 z-50 flex w-[82%] max-w-xs flex-col rounded-r-[32px] border-r border-white/[0.08] bg-gradient-to-b from-[#1d1d20] to-[#111113] px-4 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
-          panel === "menu" ? "translate-x-0" : "-translate-x-full"
+        className={`fixed inset-y-0 left-0 z-50 flex w-[82%] max-w-xs flex-col rounded-r-[32px] border-r border-white/[0.08] bg-gradient-to-b from-[#1d1d20] to-[#111113] px-4 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] shadow-2xl transition-[transform,visibility] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
+          panel === "menu" ? "visible translate-x-0" : "invisible -translate-x-full"
         }`}
       >
         <div className="flex items-center justify-between px-1.5">
