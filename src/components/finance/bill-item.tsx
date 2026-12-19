@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { removeBill } from "@/app/(app)/contas/actions";
+import { useRef, useState, useTransition } from "react";
+import { payFull, removeBill, undoPayment } from "@/app/(app)/contas/actions";
+import { useToast } from "@/components/toast";
 import type { Bill } from "@/lib/finance/calc";
 import { isOpen, isOverdue, remainingCents } from "@/lib/finance/calc";
 import { formatBRL } from "@/lib/money";
@@ -12,6 +13,34 @@ import { PayPanel } from "./pay-form";
 /** Linha simples da tela inicial: nome, vencimento, valor, Pagar/Receber e menu (editar/remover). */
 export function BillItem({ bill, today }: { bill: Bill; today: string }) {
   const [paying, setPaying] = useState(false);
+  const [busy, startPay] = useTransition();
+  const [done, setDone] = useState(false);
+  const toast = useToast();
+  const menu = useRef<HTMLDetailsElement>(null);
+
+  // Um toque paga o que falta, com data de hoje. Sem valor informado, abre o painel para digitar.
+  function quickPay() {
+    if (bill.amountCents === null) {
+      setPaying((v) => !v);
+      return;
+    }
+    startPay(async () => {
+      const res = await payFull(bill.id);
+      if (res.error || !res.paymentId) {
+        toast.show({ message: res.error ?? "Não foi possível pagar.", tone: "error" });
+        return;
+      }
+      setDone(true);
+      const id = res.paymentId;
+      toast.show({
+        message: `${bill.description} paga · ${formatBRL(res.paidCents ?? 0)}`,
+        actionLabel: "Desfazer",
+        onAction: () => {
+          void undoPayment(id).then(() => toast.show({ message: "Pagamento desfeito." }));
+        },
+      });
+    });
+  }
   const receivable = bill.direction === "receivable";
   const rest = remainingCents(bill);
   const open = isOpen(bill);
@@ -73,19 +102,43 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
         {open && !receivable && (
           <button
             type="button"
-            onClick={() => setPaying((v) => !v)}
-            className={`press rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-              paying ? "bg-ink text-paper" : "bg-veil/10 text-ink hover:bg-veil/15"
+            onClick={quickPay}
+            disabled={busy || done}
+            aria-label={`Pagar ${bill.description}`}
+            className={`press relative min-w-[64px] rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+              done ? "bg-paid text-paper" : paying ? "bg-ink text-paper" : "bg-veil/10 text-ink hover:bg-veil/15"
             }`}
           >
-            Pagar
+            {done ? (
+              <svg className="pop-in mx-auto" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M5 12l5 5 9-10" />
+              </svg>
+            ) : busy ? (
+              <svg className="mx-auto animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+                <path d="M20 12a8 8 0 11-8-8" />
+              </svg>
+            ) : (
+              "Pagar"
+            )}
           </button>
         )}
-        <details className="relative">
+        <details ref={menu} className="relative">
           <summary className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-full text-muted hover:bg-field [&::-webkit-details-marker]:hidden" aria-label="Mais opções">
             ⋯
           </summary>
           <div className="popover absolute right-0 z-20 mt-1 w-36 origin-top-right overflow-hidden rounded-xl border border-line bg-card py-1 text-sm shadow-xl">
+            {open && !receivable && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (menu.current) menu.current.open = false;
+                  setPaying(true);
+                }}
+                className="block w-full px-3 py-2 text-left hover:bg-field"
+              >
+                Pagar parte
+              </button>
+            )}
             <Link href={`/contas/${bill.id}`} transitionTypes={["nav-forward"]} className="block px-3 py-2 hover:bg-field">
               Editar
             </Link>

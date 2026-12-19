@@ -6,6 +6,7 @@ import { BillItem } from "@/components/finance/bill-item";
 import { BillTabs } from "@/components/finance/bill-tabs";
 import { AnimatedMoney } from "@/components/motion/animated-money";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { LinkPending } from "@/components/link-pending";
 import { PageTransition } from "@/components/motion/page-transition";
 import { isOverdue, remainingCents, type Bill } from "@/lib/finance/calc";
 import { getBillsForMonth, getBusinessEntries, getOpenBills, loadContext, monthRange } from "@/lib/finance/data";
@@ -131,14 +132,16 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
         </Link>
         <div className="flex items-center gap-2">
         <nav aria-label="Mês" className="flex gap-1 rounded-full border border-veil/[0.08] bg-veil/[0.05] p-1">
-          <Link href={`/painel?mes=${shiftMonth(month, -1)}`} className="press rounded-full px-3 py-2 text-[13px] text-muted hover:text-ink">
+          <Link href={`/painel?mes=${shiftMonth(month, -1)}`} transitionTypes={["nav-back"]} className="press relative rounded-full px-3 py-2 text-[13px] text-muted hover:text-ink">
             {shortMonth(shiftMonth(month, -1))}
+            <LinkPending />
           </Link>
           <span aria-current="page" className="rounded-full bg-ink px-3.5 py-2 text-[13px] font-semibold text-paper">
             {shortMonth(ym)}
           </span>
-          <Link href={`/painel?mes=${shiftMonth(month, 1)}`} className="press rounded-full px-3 py-2 text-[13px] text-muted hover:text-ink">
+          <Link href={`/painel?mes=${shiftMonth(month, 1)}`} transitionTypes={["nav-forward"]} className="press relative rounded-full px-3 py-2 text-[13px] text-muted hover:text-ink">
             {shortMonth(shiftMonth(month, 1))}
+            <LinkPending />
           </Link>
         </nav>
         <ThemeToggle />
@@ -208,6 +211,30 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
           </a>
         </div>
       </section>
+
+      {/* Aviso: contas sem valor deixam o resumo menor do que é */}
+      {s.unknownOut + s.unknownIn > 0 && (
+        <Link
+          href={`/contas/valores?mes=${ym}`}
+          transitionTypes={["nav-forward"]}
+          className="press rise relative flex items-center gap-3 overflow-hidden rounded-[20px] border border-soon/25 bg-soon-soft px-4 py-3.5"
+          style={{ "--d": "60ms" } as React.CSSProperties}
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-soon/20 text-soon-ink">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M12 8v5M12 16.5v.5M10.3 3.9L2.6 17.5A2 2 0 004.3 20.5h15.4a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" />
+            </svg>
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">
+              {s.unknownOut + s.unknownIn} {s.unknownOut + s.unknownIn === 1 ? "conta sem valor" : "contas sem valor"}
+            </span>
+            <span className="block text-xs text-soft">Preencha para o “falta no mês” ficar certo</span>
+          </span>
+          <span className="text-sm font-semibold text-soon-ink">Preencher ›</span>
+          <LinkPending />
+        </Link>
+      )}
 
       {/* Atalhos */}
       <div className="rise grid grid-cols-2 gap-2.5" style={{ "--d": "80ms" } as React.CSSProperties}>

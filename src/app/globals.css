@@ -198,3 +198,13 @@ details[open] > .reveal { animation: rise 0.3s ease-out both; }
 @keyframes blink { 50% { opacity: 0; } }
 .caret { animation: blink 1s steps(1) infinite; }
 @media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+
+/* Toque em link: pontinho que pulsa enquanto a próxima tela carrega */
+.link-pending { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.15s ease; }
+.link-pending.is-pending { opacity: 1; animation: link-pulse 0.9s ease-in-out infinite; background: rgb(127 127 127 / 0.18); }
+@keyframes link-pulse { 50% { background: rgb(127 127 127 / 0.06); } }
+
+/* Puxar para atualizar: sem o "recarregar a página" nativo do Android */
+html { overscroll-behavior-y: contain; }
+@keyframes pop-in { 0% { transform: scale(0.4); opacity: 0; } 70% { transform: scale(1.15); } 100% { transform: scale(1); opacity: 1; } }
+.pop-in { animation: pop-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }

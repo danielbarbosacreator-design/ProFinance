@@ -28,10 +28,29 @@ async function Invite({ params }: { params: Promise<{ token: string }> }) {
   ]);
 
   if (!peek?.valid) {
+    // Quem já entrou no casal e abre o link de novo vai direto para o app.
+    const uid = claimsData?.claims?.sub as string | undefined;
+    if (uid) {
+      const { data: member } = await supabase.from("household_members").select("household_id").eq("user_id", uid).maybeSingle();
+      if (member) {
+        return (
+          <div className="mt-16">
+            <h1 className="text-2xl font-semibold tracking-tight">Você já está no espaço de vocês</h1>
+            <p className="mt-2 text-muted">Esse convite já foi usado — por você. É só abrir o app.</p>
+            <Link href="/painel" className="press mt-6 flex h-14 items-center justify-center rounded-[18px] bg-ink font-semibold text-paper">
+              Abrir o ProFinance
+            </Link>
+          </div>
+        );
+      }
+    }
     return (
       <div className="mt-16">
         <h1 className="text-2xl font-semibold tracking-tight">Convite indisponível</h1>
         <p className="mt-2 text-muted">Esse link já foi usado, expirou ou não existe. Peça um novo para seu par.</p>
+        <Link href="/entrar" className="press mt-6 flex h-12 items-center justify-center rounded-[16px] border border-veil/10 bg-veil/[0.05] text-sm font-medium">
+          Já tenho acesso · Entrar
+        </Link>
       </div>
     );
   }

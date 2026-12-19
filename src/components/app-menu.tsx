@@ -36,6 +36,14 @@ export function AppMenu({ signOut }: { signOut: () => Promise<void> }) {
   const [panel, setPanel] = useState<Panel>(null);
   const close = () => setPanel(null);
 
+  // Já no Início: tocar em Início sobe a tela e atualiza os dados.
+  function onHome(e: React.MouseEvent) {
+    if (window.location.pathname !== "/painel") return;
+    e.preventDefault();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.dispatchEvent(new Event("pf:refresh"));
+  }
+
   useEffect(() => {
     if (!panel) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPanel(null);
@@ -59,7 +67,7 @@ export function AppMenu({ signOut }: { signOut: () => Promise<void> }) {
         className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
       >
         <div className="flex h-[68px] items-center justify-between rounded-[34px] border border-veil/10 bg-bar px-6 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.9)]">
-          <Link href="/painel" transitionTypes={["nav-back"]} className="press flex w-16 flex-col items-center gap-1 text-[11px] font-semibold text-ink">
+          <Link href="/painel" onClick={onHome} transitionTypes={["nav-back"]} className="press flex w-16 flex-col items-center gap-1 text-[11px] font-semibold text-ink">
             <Icon d={MENU[0].icon} size={22} />
             Início
           </Link>

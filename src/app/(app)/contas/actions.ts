@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/data";
 import { parseBRL } from "@/lib/money";
+import { todayISO } from "@/lib/dates";
 
 export type ActionState = { error?: string; savedAt?: number };
 
@@ -230,4 +231,51 @@ async function syncRepeat(
     return error?.message ?? null;
   }
   return null;
+}
+
+/** Paga com um toque: registra o que falta da conta, com a data de hoje. Devolve o pagamento para poder desfazer. */
+export async function payFull(billId: string): Promise<{ paymentId?: string; paidCents?: number; error?: string }> {
+  await requireUser();
+  const supabase = await createClient();
+  const { data: bill } = await supabase
+    .from("bills")
+    .select("amount_cents, status, bill_payments(amount_cents)")
+    .eq("id", billId)
+    .maybeSingle();
+  if (!bill) return { error: "Conta não encontrada." };
+  if (bill.amount_cents === null) return { error: "Essa conta está sem valor. Informe o valor para pagar." };
+  const paid = (bill.bill_payments ?? []).reduce((s: number, p: { amount_cents: number }) => s + Number(p.amount_cents), 0);
+  const rest = Number(bill.amount_cents) - paid;
+  if (rest <= 0) return { error: "Essa conta já está paga." };
+
+  const { data: paymentId, error } = await supabase.rpc("register_payment", {
+    p_bill: billId,
+    p_amount_cents: rest,
+    p_paid_on: todayISO(),
+    p_note: null,
+  });
+  if (error || !paymentId) return { error: friendly(error?.message) };
+  refresh();
+  return { paymentId: paymentId as string, paidCents: rest };
+}
+
+/** Desfaz um pagamento feito agora há pouco (a conta volta a ficar pendente). */
+export async function undoPayment(paymentId: string): Promise<void> {
+  await requireUser();
+  const supabase = await createClient();
+  await supabase.from("bill_payments").delete().eq("id", paymentId);
+  refresh();
+}
+
+/** Informa o valor de uma conta que estava "a informar". */
+export async function setBillAmount(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireUser();
+  const billId = String(formData.get("bill_id") ?? "");
+  const amount = parseBRL(String(formData.get("amount") ?? ""));
+  if (!amount) return { error: "Digite o valor. Ex.: 238,03" };
+  const supabase = await createClient();
+  const { error } = await supabase.from("bills").update({ amount_cents: amount }).eq("id", billId);
+  if (error) return { error: friendly(error.message) };
+  refresh();
+  return { savedAt: Date.now() };
 }
