@@ -1,7 +1,7 @@
 import { AppMenu } from "@/components/app-menu";
 import { ToastProvider } from "@/components/toast";
 import { PullToRefresh } from "@/components/pull-to-refresh";
-import { signOut } from "./casal/actions";
+import { signOut } from "./session-actions";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (

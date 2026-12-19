@@ -17,12 +17,6 @@ const MENU = [
   },
 ];
 
-const IMPORTS = [
-  { label: "Print ou foto", hint: "Notas, extrato, comprovante", icon: "M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2zM21 16l-5-5-8 8M9 10.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" },
-  { label: "Planilha", hint: "Excel ou Google Sheets", icon: "M3 7a3 3 0 013-3h12a3 3 0 013 3v10a3 3 0 01-3 3H6a3 3 0 01-3-3zM3 10h18M9 10v10" },
-  { label: "Extrato do banco", hint: "Arquivo OFX ou CSV", icon: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" },
-];
-
 function Icon({ d, size = 20 }: { d: string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -74,7 +68,7 @@ export function AppMenu({ signOut }: { signOut: () => Promise<void> }) {
           <button
             type="button"
             onClick={() => setPanel("add")}
-            aria-label="Adicionar ou importar"
+            aria-label="Adicionar"
             aria-expanded={panel === "add"}
             className="press -mt-8 flex h-[62px] w-[62px] items-center justify-center rounded-full border-[5px] border-paper bg-ink text-paper shadow-[0_10px_24px_-8px_var(--plus-glow)]"
           >
@@ -135,21 +129,6 @@ export function AppMenu({ signOut }: { signOut: () => Promise<void> }) {
             <span className="font-semibold">Lançar conta</span>
           </Link>
         </div>
-        <p className="mt-5 text-[13px] text-muted">Importar de uma vez</p>
-        <ul className="mt-2.5 space-y-2">
-          {IMPORTS.map((i) => (
-            <li key={i.label} className="flex items-center gap-3 rounded-[20px] border border-veil/[0.07] bg-veil/[0.04] p-3.5 opacity-60">
-              <span className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[14px] bg-veil/[0.08]">
-                <Icon d={i.icon} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">{i.label}</span>
-                <span className="block text-xs text-muted">{i.hint}</span>
-              </span>
-              <span className="rounded-full bg-veil/10 px-2.5 py-1 text-[11px] font-medium text-muted">em breve</span>
-            </li>
-          ))}
-        </ul>
         <button type="button" onClick={close} className="press mt-4 h-[52px] w-full rounded-[18px] bg-veil/[0.06] font-medium text-muted">
           Cancelar
         </button>

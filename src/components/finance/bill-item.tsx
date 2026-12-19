@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { payFull, removeBill, undoPayment } from "@/app/(app)/contas/actions";
 import { useToast } from "@/components/toast";
 import type { Bill } from "@/lib/finance/calc";
@@ -17,6 +17,18 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
   const [done, setDone] = useState(false);
   const toast = useToast();
   const menu = useRef<HTMLDetailsElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuUp, setMenuUp] = useState(false);
+
+  // Menu ⋯: abre para cima perto do rodapé e fecha ao tocar fora.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: PointerEvent) => {
+      if (menu.current && !menu.current.contains(e.target as Node)) menu.current.open = false;
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [menuOpen]);
 
   // Um toque paga o que falta, com data de hoje. Sem valor informado, abre o painel para digitar.
   function quickPay() {
@@ -68,7 +80,7 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
           : { icon: "bg-field text-muted", text: "text-muted" };
 
   return (
-    <li className="rounded-[20px] border border-veil/[0.07] bg-veil/[0.04] px-3.5 py-3">
+    <li className={`relative rounded-[20px] border border-veil/[0.07] bg-veil/[0.04] px-3.5 py-3 ${menuOpen ? "z-30" : ""}`}>
       <div className="flex items-center gap-3">
         <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${tone.icon}`}>
           {bill.status === "paid" && !receivable ? (
@@ -122,11 +134,23 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
             )}
           </button>
         )}
-        <details ref={menu} className="relative">
+        <details
+          ref={menu}
+          className="relative"
+          onToggle={(e) => {
+            const el = e.currentTarget;
+            if (el.open) setMenuUp(window.innerHeight - el.getBoundingClientRect().bottom < 240);
+            setMenuOpen(el.open);
+          }}
+        >
           <summary className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-full text-muted hover:bg-field [&::-webkit-details-marker]:hidden" aria-label="Mais opções">
             ⋯
           </summary>
-          <div className="popover absolute right-0 z-20 mt-1 w-36 origin-top-right overflow-hidden rounded-xl border border-line bg-card py-1 text-sm shadow-xl">
+          <div
+            className={`popover absolute right-0 z-20 w-40 overflow-hidden rounded-xl border border-line bg-card py-1 text-sm shadow-xl ${
+              menuUp ? "bottom-full mb-1 origin-bottom-right" : "mt-1 origin-top-right"
+            }`}
+          >
             {open && !receivable && (
               <button
                 type="button"
