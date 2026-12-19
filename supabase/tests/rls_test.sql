@@ -1,0 +1,150 @@
+-- Testes de regra de negócio e isolamento (RLS).
+-- Rodar com: npm run test:db   (sobe um Postgres temporário, aplica stub + migrações + este arquivo)
+\set ON_ERROR_STOP on
+
+-- Pessoas: ana + bruno (casal 1), carla + diego (casal 2), eve (sem casal)
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-00000000000a', 'ana@teste.dev'),
+  ('00000000-0000-0000-0000-00000000000b', 'bruno@teste.dev'),
+  ('00000000-0000-0000-0000-00000000000c', 'carla@teste.dev'),
+  ('00000000-0000-0000-0000-00000000000d', 'diego@teste.dev'),
+  ('00000000-0000-0000-0000-00000000000e', 'eve@teste.dev');
+
+create temp table ctx (k text primary key, v text);
+grant all on ctx to authenticated, anon;
+
+create or replace function pg_temp.as_user(p uuid) returns void language sql as $$
+  select set_config('request.jwt.claim.sub', coalesce(p::text, ''), false);
+$$;
+
+-- helper: espera um erro contendo o texto
+create or replace function pg_temp.expect_error(p_sql text, p_msg text) returns void language plpgsql as $$
+begin
+  execute p_sql;
+  raise exception 'esperava erro "%" em: %', p_msg, p_sql;
+exception when others then
+  if position(p_msg in sqlerrm) = 0 then
+    raise exception 'erro diferente do esperado em %: % (esperava %)', p_sql, sqlerrm, p_msg;
+  end if;
+end;
+$$;
+
+-- 1. perfis criados pelo trigger
+do $$ begin assert (select count(*) from public.profiles) = 5, 'perfis não criados'; end $$;
+
+set role authenticated;
+
+-- 2. ana cria o casal e convida bruno
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+insert into ctx values ('h1', public.create_household('Ana & Bruno', 600000)::text);
+insert into ctx values ('t1', public.create_invite());
+do $$ begin assert (select public.create_invite()) = (select v from ctx where k = 't1'), 'convite deveria ser reaproveitado'; end $$;
+select pg_temp.expect_error($q$ select public.create_household('Outro', null) $q$, 'already_in_household');
+
+-- convidado vê o nome antes de entrar (anon)
+reset role; set role anon;
+select pg_temp.as_user(null);
+do $$ begin
+  assert (select household_name from public.peek_invite((select v from ctx where k = 't1'))) = 'Ana & Bruno', 'peek_invite falhou';
+  assert (select count(*) from public.households) = 0, 'anon não pode ver casais';
+end $$;
+reset role; set role authenticated;
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select public.accept_invite((select v from ctx where k = 't1'));
+do $$ begin assert (select count(*) from public.household_members) = 2, 'bruno deveria ver 2 membros'; end $$;
+
+-- convite usado não serve de novo; casal cheio não gera convite
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select pg_temp.expect_error($q$ select public.accept_invite((select v from ctx where k = 't1')) $q$, 'invalid_invite');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select pg_temp.expect_error($q$ select public.create_invite() $q$, 'household_full');
+
+-- 3. casal 2
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+insert into ctx values ('h2', public.create_household('Carla & Diego')::text);
+insert into ctx values ('t2', public.create_invite());
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select public.accept_invite((select v from ctx where k = 't2'));
+
+-- 4. renda é privada: cada um vê e edita só a própria; ninguém troca de casal por update
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into public.member_incomes (user_id, monthly_income_cents) values ('00000000-0000-0000-0000-00000000000b', 400000);
+update public.member_incomes set monthly_income_cents = 1 where user_id = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  assert (select count(*) from public.member_incomes) = 1, 'bruno não pode ver a renda da ana';
+end $$;
+select pg_temp.expect_error($q$ insert into public.member_incomes (user_id, monthly_income_cents) values ('00000000-0000-0000-0000-00000000000a', 1) $q$, 'row-level security');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+do $$ begin
+  assert (select monthly_income_cents from public.member_incomes) = 600000, 'renda da ana foi alterada';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select pg_temp.expect_error($q$ update public.household_members set household_id = (select v::uuid from ctx where k = 'h2') where user_id = '00000000-0000-0000-0000-00000000000b' $q$, 'permission denied');
+
+-- 5. divisão igual com centavo ímpar: quem pagou fica com o resto
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+insert into ctx values ('tx_eq', public.create_transaction('expense', 10001, 'Mercado', current_date, null, 'shared', 'equal')::text);
+do $$ begin
+  assert (select share_cents from public.transaction_splits where transaction_id = (select v::uuid from ctx where k = 'tx_eq') and user_id = '00000000-0000-0000-0000-00000000000b') = 5000, 'parte do bruno errada';
+  assert (select share_cents from public.transaction_splits where transaction_id = (select v::uuid from ctx where k = 'tx_eq') and user_id = '00000000-0000-0000-0000-00000000000a') = 5001, 'parte da ana errada';
+end $$;
+
+-- 6. divisão proporcional à renda (60/40)
+insert into ctx values ('tx_prop', public.create_transaction('expense', 1000, 'Luz', current_date, null, 'shared', 'proportional')::text);
+do $$ begin
+  assert (select share_cents from public.transaction_splits where transaction_id = (select v::uuid from ctx where k = 'tx_prop') and user_id = '00000000-0000-0000-0000-00000000000b') = 400, 'proporcional errado';
+end $$;
+
+-- 7. gasto privado do bruno: ana não vê
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into ctx values ('tx_priv', public.create_transaction('expense', 5000, 'Presente surpresa', current_date, null, 'private')::text);
+select pg_temp.expect_error($q$ select public.create_transaction('expense', 100, 'x', current_date, '00000000-0000-0000-0000-00000000000a', 'private') $q$, 'private_must_be_own');
+do $$ begin assert (select count(*) from public.transactions) = 3, 'bruno deveria ver 3 lançamentos'; end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+do $$ begin
+  assert (select count(*) from public.transactions) = 2, 'ana não pode ver o gasto privado do bruno';
+  assert (select count(*) from public.transaction_splits where transaction_id = (select v::uuid from ctx where k = 'tx_priv')) = 0, 'divisão do privado vazou';
+end $$;
+
+-- 8. saldo: ana pagou 11001, parte dela 5601 -> tem 5400 a receber
+do $$ begin
+  assert (select net_cents from public.household_balance() where user_id = '00000000-0000-0000-0000-00000000000a') = 5400, 'saldo da ana errado';
+  assert (select net_cents from public.household_balance() where user_id = '00000000-0000-0000-0000-00000000000b') = -5400, 'saldo do bruno errado';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into public.settlements (household_id, from_user, to_user, amount_cents, created_by)
+values ((select v::uuid from ctx where k = 'h1'), '00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000a', 5400, '00000000-0000-0000-0000-00000000000b');
+do $$ begin
+  assert (select sum(abs(net_cents)) from public.household_balance()) = 0, 'acerto não zerou o saldo';
+end $$;
+
+-- 9. isolamento entre casais
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+do $$ begin
+  assert (select count(*) from public.transactions) = 0, 'carla viu lançamentos do outro casal';
+  assert (select count(*) from public.households) = 1, 'carla viu outro casal';
+  assert (select count(*) from public.profiles) = 2, 'carla viu perfis de fora';
+  assert (select count(*) from public.transaction_splits) = 0, 'carla viu divisões de fora';
+end $$;
+select pg_temp.expect_error($q$ select public.create_transaction('expense', 100, 'x', current_date, '00000000-0000-0000-0000-00000000000a') $q$, 'payer_not_member');
+select pg_temp.expect_error($q$ insert into public.settlements (household_id, from_user, to_user, amount_cents, created_by) values ((select v::uuid from ctx where k = 'h1'), '00000000-0000-0000-0000-00000000000c', '00000000-0000-0000-0000-00000000000a', 1, '00000000-0000-0000-0000-00000000000c') $q$, 'row-level security');
+update public.transactions set description = 'hack' where id = (select v::uuid from ctx where k = 'tx_eq');
+
+-- 10. escrita direta bloqueada; valor não muda por update
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+do $$ begin assert (select description from public.transactions where id = (select v::uuid from ctx where k = 'tx_eq')) = 'Mercado', 'carla editou lançamento de outro casal'; end $$;
+select pg_temp.expect_error($q$ insert into public.transactions (household_id, amount_cents, description, paid_by, created_by) values ((select v::uuid from ctx where k = 'h1'), 1, 'x', '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000a') $q$, 'row-level security');
+select pg_temp.expect_error($q$ insert into public.transaction_splits values ((select v::uuid from ctx where k = 'tx_eq'), (select v::uuid from ctx where k = 'h1'), '00000000-0000-0000-0000-00000000000a', 1) $q$, 'permission denied');
+select pg_temp.expect_error($q$ update public.transactions set amount_cents = 1 where id = (select v::uuid from ctx where k = 'tx_eq') $q$, 'permission denied');
+update public.transactions set description = 'Mercado do mês' where id = (select v::uuid from ctx where k = 'tx_eq');
+do $$ begin assert (select description from public.transactions where id = (select v::uuid from ctx where k = 'tx_eq')) = 'Mercado do mês', 'edição de descrição falhou'; end $$;
+
+-- 11. categoria de outro casal não pode ser usada
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+insert into public.categories (household_id, name) values ((select v::uuid from ctx where k = 'h2'), 'Só do casal 2');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select pg_temp.expect_error($q$ select public.create_transaction('expense', 100, 'x', current_date, null, 'shared', 'equal', (select id from public.categories where name = 'Só do casal 2')) $q$, 'invalid_category');
+
+reset role;
+\echo 'OK: todos os testes de banco passaram'
