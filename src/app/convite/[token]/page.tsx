@@ -35,8 +35,8 @@ async function Invite({ params }: { params: Promise<{ token: string }> }) {
       if (member) {
         return (
           <div className="mt-16">
-            <h1 className="text-2xl font-semibold tracking-tight">Você já está no espaço de vocês</h1>
-            <p className="mt-2 text-muted">Esse convite já foi usado — por você. É só abrir o app.</p>
+            <h1 className="text-2xl font-semibold tracking-tight">Você já tem acesso</h1>
+            <p className="mt-2 text-muted">Sua conta já está no espaço de vocês. Esse link não é mais necessário.</p>
             <Link href="/painel" className="press mt-6 flex h-14 items-center justify-center rounded-[18px] bg-ink font-semibold text-paper">
               Abrir o ProFinance
             </Link>
