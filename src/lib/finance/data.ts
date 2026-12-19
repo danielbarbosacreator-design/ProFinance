@@ -1,0 +1,198 @@
+import "server-only";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { getHousehold, requireUser, type Household } from "@/lib/data";
+import { monthRange, todayISO } from "@/lib/dates";
+import type { Bill, BusinessEntry, Environment, Payment, ProfitGoal } from "./calc";
+
+export type FinanceContext = {
+  user: { id: string; email: string };
+  household: Household;
+  environments: Environment[];
+  envId: string | null; // null = consolidado
+  month: string; // AAAA-MM-01
+  today: string;
+};
+
+type SP = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+/** Usuário, casal, ambientes e filtros (?amb=, ?mes=AAAA-MM). Gera as recorrências do mês. */
+export async function loadContext(searchParams: Promise<SP>): Promise<FinanceContext> {
+  const sp = await searchParams;
+  const user = await requireUser();
+  const household = await getHousehold(user.id);
+  if (!household) redirect("/inicio");
+
+  const today = todayISO();
+  const mes = one(sp.mes);
+  const month = mes && /^\d{4}-\d{2}$/.test(mes) ? `${mes}-01` : `${today.slice(0, 7)}-01`;
+
+  const supabase = await createClient();
+  await supabase.rpc("generate_recurring_bills", { p_month: month });
+  const environments = await getEnvironments();
+  const amb = one(sp.amb);
+  const envId = amb && environments.some((e) => e.id === amb) ? amb : null;
+
+  return { user, household, environments, envId, month, today };
+}
+
+export async function getEnvironments(): Promise<Environment[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("environments")
+    .select("id, name, kind, opening_balance_cents, opening_balance_on")
+    .eq("archived", false)
+    .order("sort")
+    .order("created_at");
+  return (data ?? []).map((e) => ({
+    id: e.id,
+    name: e.name,
+    kind: e.kind,
+    openingBalanceCents: e.opening_balance_cents === null ? null : Number(e.opening_balance_cents),
+    openingBalanceOn: e.opening_balance_on,
+  }));
+}
+
+type BillRow = {
+  id: string;
+  environment_id: string;
+  direction: Bill["direction"];
+  description: string;
+  category_id: string | null;
+  categories: { name: string } | null;
+  amount_cents: number | null;
+  reference_month: string;
+  due_date: string | null;
+  status: Bill["status"];
+  installment_number: number | null;
+  installment_total: number | null;
+  notes: string | null;
+  bill_payments: { amount_cents: number }[];
+};
+
+const BILL_COLUMNS =
+  "id, environment_id, direction, description, category_id, categories(name), amount_cents, reference_month, due_date, status, installment_number, installment_total, notes, bill_payments(amount_cents)";
+
+function mapBill(b: BillRow): Bill {
+  return {
+    id: b.id,
+    environmentId: b.environment_id,
+    direction: b.direction,
+    description: b.description,
+    category: b.categories?.name ?? null,
+    categoryId: b.category_id,
+    amountCents: b.amount_cents === null ? null : Number(b.amount_cents),
+    referenceMonth: b.reference_month,
+    dueDate: b.due_date,
+    status: b.status,
+    installmentNumber: b.installment_number,
+    installmentTotal: b.installment_total,
+    notes: b.notes,
+    paidCents: (b.bill_payments ?? []).reduce((s, p) => s + Number(p.amount_cents), 0),
+  };
+}
+
+/** Contas do mês de competência (inclui as sem data daquele mês). */
+export async function getBillsForMonth(month: string, envId: string | null): Promise<Bill[]> {
+  const supabase = await createClient();
+  let q = supabase.from("bills").select(BILL_COLUMNS).eq("reference_month", month);
+  if (envId) q = q.eq("environment_id", envId);
+  const { data, error } = await q.order("due_date", { ascending: true, nullsFirst: false }).order("description");
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown as BillRow[]).map(mapBill);
+}
+
+/** Contas em aberto de qualquer mês (para projeção e vencidas). */
+export async function getOpenBills(envId: string | null): Promise<Bill[]> {
+  const supabase = await createClient();
+  let q = supabase.from("bills").select(BILL_COLUMNS).in("status", ["open", "renegotiating"]);
+  if (envId) q = q.eq("environment_id", envId);
+  const { data, error } = await q.order("due_date", { ascending: true, nullsFirst: false });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown as BillRow[]).map(mapBill);
+}
+
+export async function getBill(id: string): Promise<Bill | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("bills").select(BILL_COLUMNS).eq("id", id).maybeSingle();
+  return data ? mapBill(data as unknown as BillRow) : null;
+}
+
+export async function getPayments(): Promise<Payment[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("bill_payments")
+    .select("bill_id, amount_cents, paid_on, bills(environment_id, direction)");
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((p) => {
+    const b = p.bills as unknown as { environment_id: string; direction: Payment["direction"] };
+    return {
+      billId: p.bill_id,
+      environmentId: b.environment_id,
+      direction: b.direction,
+      amountCents: Number(p.amount_cents),
+      paidOn: p.paid_on,
+    };
+  });
+}
+
+export async function getBusinessEntries(from: string, to: string, envId?: string | null): Promise<BusinessEntry[]> {
+  const supabase = await createClient();
+  let q = supabase
+    .from("business_entries")
+    .select("id, environment_id, entry_date, type, source, is_recurring, amount_cents, notes")
+    .gte("entry_date", from)
+    .lte("entry_date", to);
+  if (envId) q = q.eq("environment_id", envId);
+  const { data, error } = await q.order("entry_date", { ascending: false }).order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((e) => ({
+    id: e.id,
+    environmentId: e.environment_id,
+    entryDate: e.entry_date,
+    type: e.type,
+    source: e.source,
+    isRecurring: e.is_recurring,
+    amountCents: Number(e.amount_cents),
+    notes: e.notes,
+  }));
+}
+
+export async function getAllBusinessEntriesSince(since: string): Promise<BusinessEntry[]> {
+  return getBusinessEntries(since, "9999-12-31");
+}
+
+export async function getGoals(): Promise<ProfitGoal[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("profit_goals")
+    .select("id, environment_id, starts_on, ends_on, daily_min_cents, daily_ideal_cents, objective")
+    .order("starts_on", { ascending: false });
+  return (data ?? []).map((g) => ({
+    id: g.id,
+    environmentId: g.environment_id,
+    startsOn: g.starts_on,
+    endsOn: g.ends_on,
+    dailyMinCents: Number(g.daily_min_cents),
+    dailyIdealCents: Number(g.daily_ideal_cents),
+    objective: g.objective,
+  }));
+}
+
+/** Meta ativa hoje, ou a próxima. */
+export function currentGoal(goals: ProfitGoal[], today: string): ProfitGoal | null {
+  return (
+    goals.find((g) => g.startsOn <= today && g.endsOn >= today) ??
+    goals.filter((g) => g.startsOn > today).sort((a, b) => a.startsOn.localeCompare(b.startsOn))[0] ??
+    null
+  );
+}
+
+export async function getCategoriesFor(kind: "expense" | "income") {
+  const supabase = await createClient();
+  const { data } = await supabase.from("categories").select("id, name").eq("kind", kind).order("name");
+  return (data ?? []) as { id: string; name: string }[];
+}
+
+export { monthRange };

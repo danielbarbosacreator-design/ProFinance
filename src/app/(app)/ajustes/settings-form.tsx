@@ -5,13 +5,14 @@ import { FormMessage, SubmitButton, inputClass, labelClass } from "@/components/
 import { saveSettings, type SettingsState } from "./actions";
 
 type Props = {
+  householdName: string;
   displayName: string;
   income: string;
   defaultSplit: "equal" | "proportional" | "custom" | "individual";
   hasHousehold: boolean;
 };
 
-export function SettingsForm({ displayName, income, defaultSplit, hasHousehold }: Props) {
+export function SettingsForm({ householdName, displayName, income, defaultSplit, hasHousehold }: Props) {
   const [state, action] = useActionState<SettingsState, FormData>(saveSettings, {});
   return (
     <form action={action} className="space-y-5">
@@ -30,6 +31,14 @@ export function SettingsForm({ displayName, income, defaultSplit, hasHousehold }
           Só você vê. Usada na divisão proporcional; se um dos dois não informar, a divisão vira meio a meio.
         </p>
       </div>
+      {hasHousehold && (
+        <div>
+          <label htmlFor="household_name" className={labelClass}>
+            Nome do espaço
+          </label>
+          <input id="household_name" name="household_name" defaultValue={householdName} className={inputClass} />
+        </div>
+      )}
       {hasHousehold && (
         <div>
           <label htmlFor="default_split" className={labelClass}>

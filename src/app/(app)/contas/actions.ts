@@ -1,0 +1,142 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { requireUser } from "@/lib/data";
+import { parseBRL } from "@/lib/money";
+
+export type ActionState = { error?: string; savedAt?: number };
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const STATUSES = ["open", "paid", "renegotiating", "canceled"] as const;
+
+function friendly(msg?: string) {
+  if (!msg) return "Algo deu errado. Tente de novo.";
+  if (msg.includes("invalid_environment")) return "Ambiente inválido.";
+  if (msg.includes("invalid_category")) return "Categoria inválida.";
+  if (msg.includes("invalid_amount")) return "Valor inválido.";
+  if (msg.includes("bill_canceled")) return "Essa conta está cancelada.";
+  return "Não foi possível salvar. Tente de novo.";
+}
+
+export async function payBill(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireUser();
+  const billId = String(formData.get("bill_id") ?? "");
+  const amount = parseBRL(String(formData.get("amount") ?? ""));
+  const paidOn = String(formData.get("paid_on") ?? "");
+  if (!amount) return { error: "Digite o valor pago." };
+  if (!ISO.test(paidOn)) return { error: "Data inválida." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("register_payment", {
+    p_bill: billId,
+    p_amount_cents: amount,
+    p_paid_on: paidOn,
+    p_note: String(formData.get("note") ?? "").trim() || null,
+  });
+  if (error) return { error: friendly(error.message) };
+  refresh();
+  return { savedAt: Date.now() };
+}
+
+export async function deletePayment(paymentId: string): Promise<void> {
+  await requireUser();
+  const supabase = await createClient();
+  await supabase.from("bill_payments").delete().eq("id", paymentId);
+  refresh();
+}
+
+export async function setBillStatus(billId: string, status: (typeof STATUSES)[number]): Promise<void> {
+  await requireUser();
+  if (!STATUSES.includes(status)) return;
+  const supabase = await createClient();
+  await supabase.from("bills").update({ status }).eq("id", billId);
+  refresh();
+}
+
+export async function deleteBill(billId: string): Promise<void> {
+  await requireUser();
+  const supabase = await createClient();
+  await supabase.from("bills").delete().eq("id", billId);
+  redirect("/contas");
+}
+
+export async function saveBill(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const id = String(formData.get("id") ?? "") || null;
+  const householdId = String(formData.get("household_id") ?? "");
+  const direction = formData.get("direction") === "receivable" ? "receivable" : "payable";
+  const description = String(formData.get("description") ?? "").trim();
+  const environmentId = String(formData.get("environment_id") ?? "");
+  const categoryId = String(formData.get("category_id") ?? "") || null;
+  const amountRaw = String(formData.get("amount") ?? "").trim();
+  const dueDate = String(formData.get("due_date") ?? "") || null;
+  const refMonth = String(formData.get("reference_month") ?? "");
+  const statusRaw = String(formData.get("status") ?? "open");
+  const status = (STATUSES as readonly string[]).includes(statusRaw) ? statusRaw : "open";
+  const instN = Number(formData.get("installment_number")) || null;
+  const instT = Number(formData.get("installment_total")) || null;
+  const notes = String(formData.get("notes") ?? "").trim() || null;
+  const repeat = formData.get("repeat") === "on";
+
+  if (!description) return { error: "Descreva a conta." };
+  const amount = amountRaw ? parseBRL(amountRaw) : null;
+  if (amountRaw && amount === null) return { error: "Valor inválido. Ex.: 238,03 (ou deixe vazio se ainda não sabe)" };
+  if (dueDate && !ISO.test(dueDate)) return { error: "Data de vencimento inválida." };
+  const referenceMonth = /^\d{4}-\d{2}$/.test(refMonth) ? `${refMonth}-01` : dueDate ? `${dueDate.slice(0, 7)}-01` : null;
+  if (!referenceMonth) return { error: "Informe o mês da conta." };
+  if ((instN && !instT) || (!instN && instT) || (instN && instT && instN > instT)) {
+    return { error: "Parcela inválida. Ex.: 3 de 12." };
+  }
+
+  const supabase = await createClient();
+  const fields = {
+    direction,
+    description: description.slice(0, 120),
+    environment_id: environmentId,
+    category_id: categoryId,
+    amount_cents: amount,
+    due_date: dueDate,
+    reference_month: referenceMonth,
+    status,
+    installment_number: instN,
+    installment_total: instT,
+    notes: notes?.slice(0, 500) ?? null,
+  };
+
+  if (id) {
+    const { error } = await supabase.from("bills").update(fields).eq("id", id);
+    if (error) return { error: friendly(error.message) };
+    refresh();
+    return { savedAt: Date.now() };
+  }
+
+  let ruleId: string | null = null;
+  if (repeat) {
+    const { data: rule, error } = await supabase
+      .from("recurring_rules")
+      .insert({
+        household_id: householdId,
+        environment_id: environmentId,
+        direction,
+        description: fields.description,
+        category_id: categoryId,
+        amount_cents: amount,
+        day_of_month: dueDate ? Number(dueDate.slice(8, 10)) : null,
+        starts_on: referenceMonth,
+        created_by: user.id,
+      })
+      .select("id")
+      .single();
+    if (error) return { error: friendly(error.message) };
+    ruleId = rule.id;
+  }
+
+  const { error } = await supabase
+    .from("bills")
+    .insert({ ...fields, household_id: householdId, created_by: user.id, recurring_rule_id: ruleId });
+  if (error) return { error: friendly(error.message) };
+
+  redirect(`/contas?mes=${referenceMonth.slice(0, 7)}`);
+}

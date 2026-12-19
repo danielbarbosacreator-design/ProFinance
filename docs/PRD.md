@@ -1,6 +1,6 @@
 # ProFinance: documento de produto (v0.1)
 
-> Status: rascunho para validação. Nome "ProFinance" é provisório.
+> Status: v0.2 (central financeira). Nome "ProFinance" é provisório.
 > Legenda: **[Fato]** veio de fonte externa · **[Hipótese]** precisa ser validada · **[Decisão]** já tomada.
 
 ## 1. Problema
@@ -55,6 +55,28 @@ A dor não é "controlar gastos" (isso já existe). A dor é **combinar** o dinh
 - Open Finance (custo alto, ver seção 8)
 - App nativo nas lojas
 - Mais de 2 pessoas (família)
+
+## 5.1 Central financeira (v0.2)
+
+Pedido do primeiro cliente (o próprio fundador): usar o ProFinance como central de controle financeiro pessoal, familiar e dos negócios.
+
+- **Ambientes:** Pessoal e familiar (padrão), negócios (ex.: Pro Creator) e outras atividades. Visão por ambiente e consolidada.
+- **Contas a pagar e a receber:** valor opcional ("a informar"), vencimento opcional ("sem data"), situação (pendente, pago, renegociar, cancelada), parcela X/Y, observação original preservada, pagamentos parciais, recorrência mensal, calendário e filtros (período, ambiente, categoria, situação).
+- **Negócio:** faturamento bruto, anúncios, taxas, custos operacionais, receita recorrente, lucro líquido diário e mensal, retiradas pessoais, saldo da empresa.
+- **Metas de lucro diário:** período, mínimo e ideal; acompanhamento dia a dia.
+- **Projeção:** quanto lucrar por dia para quitar as pendências, simulação de R$ 300/500/560/1.000 por dia, entradas e despesas futuras (parcelas futuras como estimativa, sem gravar).
+- **Importação:** função `admin_import` (só com chave de serviço), idempotente por `source_key`, não sobrescreve o que a pessoa alterou, devolve os totais para validação.
+
+### Regras de cálculo (sem inventar nada)
+| Indicador | Cálculo |
+|---|---|
+| Saldo disponível | Só existe se a pessoa informar o saldo em conta numa data; depois soma recebimentos e subtrai pagamentos registrados a partir dessa data. Sem saldo informado, mostra "—". |
+| Receitas recebidas | Recebimentos registrados + faturamento do negócio no mês. Receita prevista nunca conta como recebida. |
+| Receitas previstas | Contas a receber em aberto do mês (inclui as geradas pelas recorrências). |
+| Despesas pagas | Contas pagas (valor cheio, mesmo sem data de pagamento) + pagamentos parciais + custos do negócio. |
+| Contas a pagar / vencidas | Valor restante das contas em aberto; contas "a informar" são contadas à parte, nunca somadas. |
+| Lucro líquido | Faturamento − anúncios − taxas − custos. Retirada não é custo: sai do negócio e entra no pessoal. |
+| Lucro necessário por dia | (Pendências com valor − saldo, se ligado − previstas, se ligado − lucro já feito no período) ÷ dias restantes da meta. |
 
 ## 6. Regras de negócio
 

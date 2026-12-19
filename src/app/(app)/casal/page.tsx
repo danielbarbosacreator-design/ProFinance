@@ -1,41 +1,27 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Logo } from "@/components/logo";
 import { Card } from "@/components/ui";
 import { getBalance, getCategories, getHousehold, getTransactions, requireUser } from "@/lib/data";
 import { monthLabel, monthRange, todayISO } from "@/lib/dates";
-import { signOut } from "./actions";
 import { AddTransactionForm } from "./add-transaction-form";
 import { BalanceCard, Stat, TransactionRow } from "./dashboard-parts";
 
-export const metadata: Metadata = { title: "Painel" };
+export const metadata: Metadata = { title: "Casal" };
 
-export default function DashboardPage() {
+export default function CouplePage() {
   return (
-    <main className="mx-auto min-h-dvh max-w-md px-5 pb-16 pt-6">
-      <header className="flex items-center justify-between">
-        <Logo />
-        <nav className="flex items-center gap-1 text-sm">
-          <Link href="/ajustes" className="rounded-lg px-3 py-2 text-muted hover:bg-white hover:text-ink">
-            Ajustes
-          </Link>
-          <form action={signOut}>
-            <button className="rounded-lg px-3 py-2 text-muted hover:bg-white hover:text-ink">Sair</button>
-          </form>
-        </nav>
-      </header>
+    <div className="mx-auto max-w-md">
       <Suspense fallback={<DashboardSkeleton />}>
         <Dashboard />
       </Suspense>
-    </main>
+    </div>
   );
 }
 
 function DashboardSkeleton() {
   return (
-    <div className="mt-6 space-y-4" aria-busy="true">
+    <div className="space-y-4" aria-busy="true">
       {[120, 96, 320].map((h) => (
         <div key={h} className="animate-pulse rounded-2xl bg-line/50" style={{ height: h }} />
       ))}
@@ -69,9 +55,9 @@ async function Dashboard() {
     .reduce((s, t) => s + t.amountCents, 0);
 
   return (
-    <div className="mt-6 space-y-4">
+    <div className="space-y-4">
       <div>
-        <p className="text-sm text-muted">{household.name}</p>
+        <p className="text-sm text-muted">Gastos divididos do casal · {household.name}</p>
         <h1 className="text-2xl font-semibold capitalize tracking-tight">{monthLabel(today)}</h1>
       </div>
 
