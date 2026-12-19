@@ -108,3 +108,33 @@ export function buildProjection(p: ProjectionInput) {
     plan: payoffPlan(need, periodStart, periodEnd, targets),
   };
 }
+
+/**
+ * Resumo simples do mês para a tela inicial: quanto entra, quanto sai e o que sobra.
+ * Entra = contas a receber do mês (recebidas + previstas) + faturamento dos negócios.
+ * Sai = contas a pagar do mês (pagas + a pagar) + custos dos negócios.
+ * Valores "a informar" não entram na soma; são contados à parte.
+ */
+export function monthSummary(monthBills: Bill[], monthEntries: BusinessEntry[]) {
+  const live = monthBills.filter((b) => b.status !== "canceled");
+  const recv = live.filter((b) => b.direction === "receivable");
+  const pay = live.filter((b) => b.direction === "payable");
+  const biz = summarizeBusiness(monthEntries);
+  const bizCosts = biz.adSpendCents + biz.platformFeesCents + biz.operatingCostsCents;
+  const sum = (xs: Bill[], f: (b: Bill) => number) => xs.reduce((s, b) => s + f(b), 0);
+
+  const inTotal = sum(recv, (b) => b.amountCents ?? 0) + biz.revenueCents;
+  const inDone = sum(recv, (b) => (b.status === "paid" ? (b.amountCents ?? b.paidCents) : b.paidCents)) + biz.revenueCents;
+  const outTotal = sum(pay, (b) => b.amountCents ?? 0) + bizCosts;
+  const outDone = sum(pay, (b) => (b.status === "paid" ? (b.amountCents ?? b.paidCents) : b.paidCents)) + bizCosts;
+
+  return {
+    inTotal,
+    inDone,
+    outTotal,
+    outDone,
+    result: inTotal - outTotal,
+    unknownIn: recv.filter((b) => b.amountCents === null).length,
+    unknownOut: pay.filter((b) => b.amountCents === null).length,
+  };
+}

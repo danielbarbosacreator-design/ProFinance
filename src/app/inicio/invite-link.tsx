@@ -25,13 +25,13 @@ export function InviteLink({ token }: { token: string }) {
 
   return (
     <div className="space-y-3">
-      <p className="break-all rounded-xl border border-dashed border-line bg-white px-3.5 py-3 font-mono text-xs text-muted">
+      <p className="break-all rounded-xl border border-dashed border-line bg-field px-3.5 py-3 font-mono text-xs text-muted">
         {url}
       </p>
       <button
         type="button"
         onClick={share}
-        className="inline-flex w-full items-center justify-center rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white transition hover:bg-brand-ink"
+        className="inline-flex w-full items-center justify-center rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-on-brand transition hover:bg-brand-ink"
       >
         {copied ? "Link copiado!" : "Enviar convite"}
       </button>

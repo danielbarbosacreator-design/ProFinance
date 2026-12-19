@@ -51,7 +51,7 @@ async function Invite({ params }: { params: Promise<{ token: string }> }) {
         ) : (
           <Link
             href={`/entrar?next=${encodeURIComponent(`/convite/${token}`)}`}
-            className="inline-flex w-full items-center justify-center rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white"
+            className="inline-flex w-full items-center justify-center rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-on-brand"
           >
             Entrar para aceitar
           </Link>

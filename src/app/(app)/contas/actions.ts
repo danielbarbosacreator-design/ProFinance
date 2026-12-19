@@ -140,3 +140,11 @@ export async function saveBill(_prev: ActionState, formData: FormData): Promise<
 
   redirect(`/contas?mes=${referenceMonth.slice(0, 7)}`);
 }
+
+/** Remove a conta sem sair da tela (usado na lista da tela inicial). */
+export async function removeBill(billId: string): Promise<void> {
+  await requireUser();
+  const supabase = await createClient();
+  await supabase.from("bills").delete().eq("id", billId);
+  refresh();
+}

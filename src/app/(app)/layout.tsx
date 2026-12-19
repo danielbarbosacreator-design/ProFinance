@@ -16,11 +16,11 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
             <DesktopNav />
           </Suspense>
           <div className="flex items-center gap-1 text-sm">
-            <Link href="/ajustes" className="rounded-lg px-3 py-2 text-muted hover:bg-white hover:text-ink">
+            <Link href="/ajustes" className="rounded-lg px-3 py-2 text-muted hover:bg-card hover:text-ink">
               Ajustes
             </Link>
             <form action={signOut}>
-              <button className="rounded-lg px-3 py-2 text-muted hover:bg-white hover:text-ink">Sair</button>
+              <button className="rounded-lg px-3 py-2 text-muted hover:bg-card hover:text-ink">Sair</button>
             </form>
           </div>
         </div>

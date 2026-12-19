@@ -1,16 +1,24 @@
 @import "tailwindcss";
 
+/* Tema escuro, estilo cartão black: preto profundo, grafite e um único acento verde. */
 @theme {
-  --color-paper: #f6f3ec;
-  --color-card: #fffdf8;
-  --color-ink: #1f2420;
-  --color-muted: #6b6f68;
-  --color-line: #e4dfd4;
-  --color-brand: #0e5a4a;
-  --color-brand-ink: #0a4237;
-  --color-brand-soft: #e3efea;
-  --color-coral: #c8553d;
-  --color-coral-soft: #f8e6e0;
+  --color-paper: #0a0a0b;
+  --color-card: #141416;
+  --color-field: #1c1c1f;
+  --color-ink: #f4f4f3;
+  --color-muted: #8b8b91;
+  --color-line: #26262a;
+  --color-brand: #3ddc97;
+  --color-brand-ink: #9cf0c8;
+  --color-brand-soft: rgb(61 220 151 / 0.12);
+  --color-on-brand: #04130c;
+  --color-coral: #ff6b5a;
+  --color-coral-soft: rgb(255 107 90 / 0.12);
+  --color-warn: #f5c451;
+  --color-warn-soft: rgb(245 196 81 / 0.12);
+  /* marcas de gráfico validadas para o fundo escuro (dataviz) */
+  --color-chart-in: #24b377;
+  --color-chart-out: #e8584a;
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -18,6 +26,7 @@
 html {
   background: var(--color-paper);
   color: var(--color-ink);
+  color-scheme: dark;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -26,8 +35,20 @@ body {
   font-feature-settings: "tnum" 1;
 }
 
-/* Valores monetários alinhados */
 .money {
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+}
+
+/* Cartão de destaque: grafite com brilho verde discreto no canto */
+.hero-card {
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgb(61 220 151 / 0.16), transparent 55%),
+    linear-gradient(160deg, #1a1a1d 0%, #0f0f11 100%);
+  border: 1px solid #2a2a2e;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="month"]::-webkit-calendar-picker-indicator {
+  filter: invert(1) opacity(0.6);
 }

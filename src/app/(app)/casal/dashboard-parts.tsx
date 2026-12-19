@@ -91,7 +91,7 @@ export function TransactionRow({ t, me, names }: { t: Transaction; me: string; n
         <div className="mt-1.5 flex items-center gap-2">
           <span
             className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${
-              t.visibility === "private" ? "bg-ink text-white" : "bg-paper text-muted"
+              t.visibility === "private" ? "bg-ink text-paper" : "bg-paper text-muted"
             }`}
           >
             {tag}

@@ -35,7 +35,7 @@ export function AddTransactionForm({ me, members, categories, today, defaultSpli
           <label
             key={k}
             className={`cursor-pointer rounded-lg py-2 text-center text-sm font-semibold transition ${
-              kind === k ? "bg-white text-ink shadow-sm" : "text-muted"
+              kind === k ? "bg-field text-ink shadow-sm" : "text-muted"
             }`}
           >
             <input
@@ -139,7 +139,7 @@ export function AddTransactionForm({ me, members, categories, today, defaultSpli
       )}
 
       {canBePrivate && (
-        <label className="flex items-start gap-3 rounded-xl border border-line bg-white px-3.5 py-3">
+        <label className="flex items-start gap-3 rounded-xl border border-line bg-field px-3.5 py-3">
           <input
             type="checkbox"
             name="private"

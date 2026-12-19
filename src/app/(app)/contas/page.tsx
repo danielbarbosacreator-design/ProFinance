@@ -77,12 +77,12 @@ async function Bills({ searchParams }: { searchParams: PageProps<"/contas">["sea
   const keys = [...groups.keys()].sort((a, b) => (a === "sem-data" ? 1 : b === "sem-data" ? -1 : a.localeCompare(b)));
 
   const chip = (active: boolean) =>
-    `shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${active ? "bg-brand text-white" : "bg-white text-muted border border-line hover:text-ink"}`;
+    `shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${active ? "bg-brand text-on-brand" : "bg-field text-muted border border-line hover:text-ink"}`;
 
   return (
     <div className="space-y-4">
       <FilterBar path="/contas" params={params} month={month} envId={envId} environments={environments}>
-        <Link href="/contas/nova" className="rounded-xl bg-brand px-3.5 py-2 text-sm font-semibold text-white hover:bg-brand-ink">
+        <Link href="/contas/nova" className="rounded-xl bg-brand px-3.5 py-2 text-sm font-semibold text-on-brand hover:bg-brand-ink">
           + Conta
         </Link>
       </FilterBar>
@@ -102,12 +102,12 @@ async function Bills({ searchParams }: { searchParams: PageProps<"/contas">["sea
             .map(([k, v]) => (
               <input key={k} type="hidden" name={k} value={v ?? ""} />
             ))}
-          <select name="tipo" defaultValue={tipo} className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm">
+          <select name="tipo" defaultValue={tipo} className="rounded-lg border border-line bg-field px-2.5 py-1.5 text-sm">
             <option value="">Pagar e receber</option>
             <option value="pagar">Só a pagar</option>
             <option value="receber">Só a receber</option>
           </select>
-          <select name="categoria" defaultValue={categoria} className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm">
+          <select name="categoria" defaultValue={categoria} className="rounded-lg border border-line bg-field px-2.5 py-1.5 text-sm">
             <option value="">Todas as categorias</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -115,9 +115,9 @@ async function Bills({ searchParams }: { searchParams: PageProps<"/contas">["sea
               </option>
             ))}
           </select>
-          <button className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium">Filtrar</button>
+          <button className="rounded-lg border border-line bg-field px-3 py-1.5 text-sm font-medium">Filtrar</button>
         </form>
-        <div className="ml-auto flex rounded-lg border border-line bg-white p-0.5 text-sm">
+        <div className="ml-auto flex rounded-lg border border-line bg-field p-0.5 text-sm">
           <Link href={hrefWith("/contas", params, { vista: null })} className={`rounded-md px-3 py-1 ${vista === "lista" ? "bg-paper font-semibold" : "text-muted"}`}>
             Lista
           </Link>
@@ -214,7 +214,7 @@ function Calendar({ month, bills, today, params }: { month: string; bills: Bill[
               href={hrefWith("/contas", params, { vista: null, dia: d })}
               className={`flex min-h-16 flex-col items-stretch rounded-lg border p-1 text-left transition hover:border-brand sm:min-h-20 ${
                 d === today ? "border-ink" : "border-line"
-              } ${list.length ? "bg-white" : "bg-transparent"}`}
+              } ${list.length ? "bg-field" : "bg-transparent"}`}
             >
               <span className={`text-xs ${d === today ? "font-bold text-ink" : "text-muted"}`}>{Number(d.slice(8))}</span>
               {list.length > 0 && (

@@ -4,8 +4,8 @@ import { useState } from "react";
 import { formatBRL } from "@/lib/money";
 
 // Cores validadas (dataviz/validate_palette.js): receitas e despesas passam em CVD e contraste.
-const INCOME = "#23926f";
-const EXPENSE = "#cf5d3c";
+const INCOME = "#24b377";
+const EXPENSE = "#e8584a";
 
 type Row = { label: string; color: string; done: number; planned: number; doneLabel: string; plannedLabel: string };
 
@@ -72,7 +72,7 @@ export function FlowChart({
                         <rect width="100%" height="100%" fill={s.fill} rx="4" />
                       </svg>
                       {hover === s.key && (
-                        <span className="money pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs text-white shadow">
+                        <span className="money pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs text-paper shadow">
                           {s.text}
                         </span>
                       )}
@@ -90,7 +90,7 @@ export function FlowChart({
 
       <figcaption className="mt-4 flex gap-4 text-xs text-muted">
         <span className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-sm bg-ink/70" /> Realizado
+          <span className="h-3 w-3 rounded-sm bg-ink/60" /> Realizado
         </span>
         <span className="flex items-center gap-1.5">
           <svg className="h-3 w-3 rounded-sm" aria-hidden="true">

@@ -23,6 +23,7 @@ export default function NewBillPage({ searchParams }: PageProps<"/contas/nova">)
 
 async function NewBill({ searchParams }: { searchParams: PageProps<"/contas/nova">["searchParams"] }) {
   const ctx = await loadContext(searchParams);
+  const tipo = (await searchParams).tipo;
   const [expense, income] = await Promise.all([getCategoriesFor("expense"), getCategoriesFor("income")]);
   return (
     <Card className="mt-5">
@@ -33,6 +34,7 @@ async function NewBill({ searchParams }: { searchParams: PageProps<"/contas/nova
         incomeCategories={income}
         defaultEnvId={ctx.envId}
         defaultMonth={ctx.month.slice(0, 7)}
+        defaultDirection={tipo === "receber" ? "receivable" : "payable"}
       />
     </Card>
   );

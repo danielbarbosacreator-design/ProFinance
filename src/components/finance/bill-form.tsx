@@ -15,6 +15,7 @@ export function BillForm({
   bill,
   defaultEnvId,
   defaultMonth,
+  defaultDirection = "payable",
 }: {
   householdId: string;
   environments: Environment[];
@@ -23,9 +24,10 @@ export function BillForm({
   bill?: Bill;
   defaultEnvId?: string | null;
   defaultMonth: string; // AAAA-MM
+  defaultDirection?: Bill["direction"];
 }) {
   const [state, action] = useActionState<ActionState, FormData>(saveBill, {});
-  const [direction, setDirection] = useState<Bill["direction"]>(bill?.direction ?? "payable");
+  const [direction, setDirection] = useState<Bill["direction"]>(bill?.direction ?? defaultDirection);
   const cats = direction === "payable" ? expenseCategories : incomeCategories;
   const amount = bill?.amountCents != null ? (bill.amountCents / 100).toFixed(2).replace(".", ",") : "";
 
@@ -36,7 +38,7 @@ export function BillForm({
 
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-paper p-1">
         {(["payable", "receivable"] as const).map((d) => (
-          <label key={d} className={`cursor-pointer rounded-lg py-2 text-center text-sm font-semibold ${direction === d ? "bg-white shadow-sm" : "text-muted"}`}>
+          <label key={d} className={`cursor-pointer rounded-lg py-2 text-center text-sm font-semibold ${direction === d ? "bg-field shadow-sm" : "text-muted"}`}>
             <input type="radio" name="direction" value={d} checked={direction === d} onChange={() => setDirection(d)} className="sr-only" />
             {d === "payable" ? "A pagar" : "A receber"}
           </label>
@@ -139,7 +141,7 @@ export function BillForm({
       </div>
 
       {!bill && (
-        <label className="flex items-start gap-3 rounded-xl border border-line bg-white px-3.5 py-3">
+        <label className="flex items-start gap-3 rounded-xl border border-line bg-field px-3.5 py-3">
           <input type="checkbox" name="repeat" className="mt-0.5 h-4 w-4 accent-brand" />
           <span className="text-sm">
             <span className="font-medium">Repetir todo mês</span>

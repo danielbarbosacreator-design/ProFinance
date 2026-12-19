@@ -1,243 +1,257 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { BillRow } from "@/components/finance/bill-row";
-import { EmptyState, FilterBar, Kpi, unknownHint } from "@/components/finance/bits";
-import { FlowChart } from "@/components/finance/flow-chart";
-import { Card } from "@/components/ui";
-import { addDays, goalProgress, isOverdue, type BusinessEntry } from "@/lib/finance/calc";
-import { buildOverview } from "@/lib/finance/overview";
-import {
-  currentGoal,
-  getAllBusinessEntriesSince,
-  getBillsForMonth,
-  getBusinessEntries,
-  getGoals,
-  getOpenBills,
-  getPayments,
-  loadContext,
-  monthRange,
-} from "@/lib/finance/data";
-import { shortDate } from "@/lib/dates";
+import { BillItem } from "@/components/finance/bill-item";
+import { goalProgress, isOverdue, type Bill } from "@/lib/finance/calc";
+import { currentGoal, getBillsForMonth, getBusinessEntries, getGoals, getOpenBills, loadContext, monthRange } from "@/lib/finance/data";
+import { monthSummary } from "@/lib/finance/overview";
+import { monthLabel } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 
-export const metadata: Metadata = { title: "Painel" };
+export const metadata: Metadata = { title: "Início" };
 
-export default function FinanceDashboardPage({ searchParams }: PageProps<"/painel">) {
+export default function HomePage({ searchParams }: PageProps<"/painel">) {
   return (
-    <Suspense fallback={<Skeleton />}>
-      <Dashboard searchParams={searchParams} />
-    </Suspense>
-  );
-}
-
-function Skeleton() {
-  return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
-      {Array.from({ length: 8 }, (_, i) => (
-        <div key={i} className="h-24 animate-pulse rounded-2xl bg-line/50" />
-      ))}
+    <div className="mx-auto max-w-xl">
+      <Suspense fallback={<HomeSkeleton />}>
+        <Home searchParams={searchParams} />
+      </Suspense>
     </div>
   );
 }
 
-async function Dashboard({ searchParams }: { searchParams: PageProps<"/painel">["searchParams"] }) {
+function HomeSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true">
+      <div className="h-6 w-40 animate-pulse rounded bg-card" />
+      <div className="h-72 animate-pulse rounded-3xl bg-card" />
+      <div className="h-64 animate-pulse rounded-3xl bg-card" />
+    </div>
+  );
+}
+
+function shiftMonth(month: string, delta: number) {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + delta, 1)).toISOString().slice(0, 7);
+}
+
+// Vencidas primeiro, depois por data; sem data no fim
+function byUrgency(today: string) {
+  return (a: Bill, b: Bill) => {
+    const la = isOverdue(a, today) ? 0 : 1;
+    const lb = isOverdue(b, today) ? 0 : 1;
+    if (la !== lb) return la - lb;
+    return (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999");
+  };
+}
+
+const restOf = (bills: Bill[]) => bills.reduce((t, b) => t + Math.max((b.amountCents ?? 0) - b.paidCents, 0), 0);
+
+async function Home({ searchParams }: { searchParams: PageProps<"/painel">["searchParams"] }) {
   const ctx = await loadContext(searchParams);
-  const { month, today, envId, environments } = ctx;
+  const { month, today, household, user } = ctx;
   const { start, end } = monthRange(month);
-  const businessIds = new Set(environments.filter((e) => e.kind === "business").map((e) => e.id));
 
-  const earliestBalance = environments
-    .map((e) => e.openingBalanceOn)
-    .filter((d): d is string => !!d)
-    .sort()[0];
-
-  const [bills, openBills, payments, monthEntries, goals, balanceEntries] = await Promise.all([
-    getBillsForMonth(month, envId),
-    getOpenBills(envId),
-    getPayments(),
+  const [monthBills, openBills, monthEntries, goals] = await Promise.all([
+    getBillsForMonth(month, null),
+    getOpenBills(null),
     getBusinessEntries(start, end),
     getGoals(),
-    earliestBalance ? getAllBusinessEntriesSince(earliestBalance) : Promise.resolve([] as BusinessEntry[]),
   ]);
 
-  const o = buildOverview({ today, envId, environments, monthBills: bills, openBills, payments, monthEntries, balanceEntries });
-  const { payable, business, received, expected, paid, toPay, balance, missingBalance, projected } = o;
-  const overdueAll = o.overdue;
+  const s = monthSummary(monthBills, monthEntries);
+  // em aberto até o mês exibido (inclui atrasadas de meses anteriores)
+  const upToMonth = openBills.filter((b) => b.referenceMonth <= month);
+  const toPay = upToMonth.filter((b) => b.direction === "payable").sort(byUrgency(today));
+  const toReceive = upToMonth.filter((b) => b.direction === "receivable").sort(byUrgency(today));
+  const paid = monthBills.filter((b) => b.status === "paid");
+  const lateCount = toPay.filter((b) => isOverdue(b, today)).length;
+  const unknownToPay = toPay.filter((b) => b.amountCents === null).length;
 
-  // Meta de lucro diário
   const goal = currentGoal(goals, today);
-  const goalEntries = goal
-    ? (await getBusinessEntries(goal.startsOn, goal.endsOn)).filter((e) =>
-        goal.environmentId ? e.environmentId === goal.environmentId : businessIds.has(e.environmentId),
-      )
-    : [];
-  const progress = goal ? goalProgress(goal, goalEntries, today) : null;
-  const todayNet = progress?.days.find((d) => d.date === today)?.netCents ?? 0;
+  const businessIds = new Set(ctx.environments.filter((e) => e.kind === "business").map((e) => e.id));
+  let goalToday: number | null = null;
+  if (goal && today >= goal.startsOn && today <= goal.endsOn) {
+    const todays = (await getBusinessEntries(today, today)).filter((e) =>
+      goal.environmentId ? e.environmentId === goal.environmentId : businessIds.has(e.environmentId),
+    );
+    goalToday = goalProgress(goal, todays, today).days.find((d) => d.date === today)?.netCents ?? 0;
+  }
 
-  const overdueList = openBills.filter((b) => b.direction === "payable" && isOverdue(b, today)).slice(0, 6);
-  const upcoming = openBills
-    .filter((b) => b.dueDate && b.dueDate >= today && b.dueDate <= addDays(today, 7))
-    .slice(0, 6);
-  const envName = (id: string) => (envId ? undefined : environments.find((e) => e.id === id)?.name);
-  const params = { amb: envId, mes: month.slice(0, 7) };
+  const myName = household.members.find((m) => m.userId === user.id)?.name ?? "";
+  const firstName = myName === "Sem nome" ? "" : myName.split(" ")[0];
+  const max = Math.max(s.inTotal, s.outTotal, 1);
+  const positive = s.result >= 0;
+  const ym = month.slice(0, 7);
 
   return (
     <div className="space-y-5">
-      <FilterBar path="/painel" params={params} month={month} envId={envId} environments={environments}>
-        <Link href="/contas/nova" className="rounded-xl bg-brand px-3.5 py-2 text-sm font-semibold text-white hover:bg-brand-ink">
-          + Conta
-        </Link>
-      </FilterBar>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi
-          label="Saldo disponível"
-          value={balance === null ? "—" : formatBRL(balance)}
-          tone={balance === null ? "muted" : balance < 0 ? "bad" : undefined}
-          hint={
-            balance === null ? (
-              <Link href="/ajustes#ambientes" className="font-medium text-brand">
-                Informe o saldo atual →
-              </Link>
-            ) : missingBalance > 0 ? (
-              `${missingBalance} ambiente(s) sem saldo informado`
-            ) : undefined
-          }
-        />
-        <Kpi label="Receitas recebidas" value={formatBRL(received)} tone="good" />
-        <Kpi label="Receitas previstas" value={formatBRL(expected)} hint="Não contam como recebidas" />
-        <Kpi label="Despesas pagas" value={formatBRL(paid)} hint={`${payable.paidCount} de ${payable.count} contas`} />
-        <Kpi label="Contas a pagar" value={formatBRL(toPay)} hint={unknownHint(payable.unknownCount)} />
-        <Kpi
-          label="Contas vencidas"
-          value={formatBRL(overdueAll.overdueKnownCents)}
-          tone={overdueAll.overdueCount ? "bad" : undefined}
-          hint={`${overdueAll.overdueCount} conta(s)${overdueAll.overdueUnknownCount ? `, ${overdueAll.overdueUnknownCount} sem valor` : ""}`}
-        />
-        <Kpi
-          label={balance === null ? "Previstas − a pagar" : "Saldo previsto no fim do mês"}
-          value={formatBRL(projected)}
-          tone={projected < 0 ? "bad" : "good"}
-          hint={
-            balance === null
-              ? `Se as receitas previstas entrarem${payable.unknownCount ? "; sem contar contas a informar" : ""}`
-              : payable.unknownCount
-                ? "Sem contar contas a informar"
-                : undefined
-          }
-        />
-        <Kpi
-          label="Lucro líquido dos negócios"
-          value={formatBRL(business.netProfitCents)}
-          tone={business.netProfitCents < 0 ? "bad" : undefined}
-          hint="No mês"
-        />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-5">
-        <Card className="lg:col-span-3">
-          <h2 className="mb-4 font-semibold">Receitas × despesas</h2>
-          <FlowChart received={received} expected={expected} paid={paid} toPay={toPay} />
-        </Card>
-
-        <Card className="lg:col-span-2">
-          <div className="flex items-baseline justify-between">
-            <h2 className="font-semibold">Meta de lucro diário</h2>
-            <Link href={`/projecao?mes=${params.mes}`} className="text-sm font-medium text-brand">
-              Projeção →
+      <div className="flex items-end justify-between">
+        <div>
+          <p className="text-sm text-muted">Olá{firstName ? `, ${firstName}` : ""}</p>
+          <div className="-ml-1.5 mt-0.5 flex items-center">
+            <Link href={`/painel?mes=${shiftMonth(month, -1)}`} className="rounded-full px-1.5 text-xl text-muted hover:text-ink" aria-label="Mês anterior">
+              ‹
+            </Link>
+            <h1 className="text-xl font-semibold capitalize tracking-tight">
+              {monthLabel(month)} <span className="text-muted">{month.slice(0, 4)}</span>
+            </h1>
+            <Link href={`/painel?mes=${shiftMonth(month, 1)}`} className="rounded-full px-1.5 text-xl text-muted hover:text-ink" aria-label="Próximo mês">
+              ›
             </Link>
           </div>
-          {goal && progress ? (
-            <div className="mt-3 space-y-3">
-              <p className="text-sm text-muted">
-                {shortDate(goal.startsOn)} a {shortDate(goal.endsOn)} · mínimo {formatBRL(goal.dailyMinCents)} · ideal{" "}
-                {formatBRL(goal.dailyIdealCents)}
-              </p>
-              {today >= goal.startsOn && today <= goal.endsOn ? (
-                <GoalBar value={todayNet} min={goal.dailyMinCents} ideal={goal.dailyIdealCents} label="Lucro de hoje" />
-              ) : (
-                <p className="text-sm">A meta começa em {shortDate(goal.startsOn)}.</p>
-              )}
-              <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="rounded-xl bg-paper p-2">
-                  <p className="money text-base font-semibold">{formatBRL(progress.totalNetCents)}</p>
-                  <p className="text-muted">lucro no período</p>
-                </div>
-                <div className="rounded-xl bg-paper p-2">
-                  <p className="text-base font-semibold">
-                    {progress.daysHitMin}/{progress.daysElapsed}
-                  </p>
-                  <p className="text-muted">dias na meta</p>
-                </div>
-                <div className="rounded-xl bg-paper p-2">
-                  <p className="text-base font-semibold">{progress.daysLeft}</p>
-                  <p className="text-muted">dias restantes</p>
-                </div>
-              </div>
-              {goal.objective && <p className="text-xs text-muted">Objetivo: {goal.objective}</p>}
-            </div>
-          ) : (
-            <p className="mt-3 text-sm text-muted">
-              Nenhuma meta ativa.{" "}
-              <Link href="/ajustes#metas" className="font-medium text-brand">
-                Criar meta
-              </Link>
-            </p>
-          )}
-        </Card>
+        </div>
+        <Link href="/contas/nova" className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-on-brand hover:brightness-110">
+          + Adicionar
+        </Link>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card flush>
-          <h2 className="px-4 pb-1 pt-4 font-semibold sm:px-5">Vencidas</h2>
-          {overdueList.length ? (
-            <ul className="divide-y divide-line">
-              {overdueList.map((b) => (
-                <BillRow key={b.id} bill={b} today={today} envName={envName(b.environmentId)} />
-              ))}
-            </ul>
-          ) : (
-            <p className="px-5 pb-5 text-sm text-muted">Nenhuma conta vencida.</p>
-          )}
-        </Card>
-        <Card flush>
-          <h2 className="px-4 pb-1 pt-4 font-semibold sm:px-5">Próximos 7 dias</h2>
-          {upcoming.length ? (
-            <ul className="divide-y divide-line">
-              {upcoming.map((b) => (
-                <BillRow key={b.id} bill={b} today={today} envName={envName(b.environmentId)} />
-              ))}
-            </ul>
-          ) : (
-            <div className="px-4 pb-4 sm:px-5">
-              <EmptyState title="Nada vencendo nos próximos dias" />
-            </div>
-          )}
-        </Card>
-      </div>
+      {/* Cartão principal: quanto entra, quanto sai, o que sobra */}
+      <section className="hero-card rounded-3xl p-6">
+        <Flow label="Entra" arrow="↓" value={s.inTotal} done={s.inDone} doneLabel="já recebido" color="bg-chart-in" pct={(s.inTotal / max) * 100} href={`/contas?mes=${ym}&tipo=receber`} />
+        <div className="h-6" />
+        <Flow label="Sai" arrow="↑" value={s.outTotal} done={s.outDone} doneLabel="já pago" color="bg-chart-out" pct={(s.outTotal / max) * 100} href={`/contas?mes=${ym}&tipo=pagar`} />
+
+        <div className="mt-6 flex items-end justify-between border-t border-line pt-5">
+          <p className="text-sm text-muted">{positive ? "Sobra no mês" : "Falta no mês"}</p>
+          <p className={`money text-3xl font-semibold ${positive ? "text-brand" : "text-coral"}`}>{formatBRL(Math.abs(s.result))}</p>
+        </div>
+        {(s.unknownOut > 0 || s.unknownIn > 0) && (
+          <p className="mt-3 text-xs text-muted">
+            Fora da conta:{" "}
+            {[s.unknownOut > 0 && `${s.unknownOut} conta(s) sem valor`, s.unknownIn > 0 && `${s.unknownIn} entrada(s) sem valor`]
+              .filter(Boolean)
+              .join(" · ")}
+            .
+          </p>
+        )}
+      </section>
+
+      {s.outDone > s.inDone && (
+        <div className="flex items-start justify-between gap-4 rounded-2xl border border-warn/30 bg-warn-soft px-5 py-4">
+          <p className="text-sm text-warn">
+            Você já pagou {formatBRL(s.outDone)} este mês, mas só {formatBRL(s.inDone)} de entrada está lançado. Lance o que entrou (salário, Pro Creator…) para a conta fechar.
+          </p>
+          <Link href={`/contas/nova?mes=${ym}&tipo=receber`} className="shrink-0 rounded-full bg-warn px-3 py-1.5 text-xs font-semibold text-paper hover:brightness-110">
+            Lançar entrada
+          </Link>
+        </div>
+      )}
+
+      {goal && goalToday !== null && (
+        <Link href={`/projecao?mes=${ym}`} className="flex items-center justify-between rounded-2xl border border-line bg-card px-5 py-4 hover:border-muted">
+          <div>
+            <p className="text-xs text-muted">Lucro de hoje</p>
+            <p className="money mt-0.5 font-semibold">
+              {formatBRL(goalToday)} <span className="font-normal text-muted">/ meta {formatBRL(goal.dailyMinCents)}</span>
+            </p>
+          </div>
+          <span className={`text-sm font-medium ${goalToday >= goal.dailyMinCents ? "text-brand" : "text-muted"}`}>
+            {goalToday >= goal.dailyMinCents ? "✓ batida" : "Projeção ›"}
+          </span>
+        </Link>
+      )}
+
+      {/* Contas a pagar */}
+      <section className="rounded-3xl border border-line bg-card px-5 pt-5">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-lg font-semibold">Contas a pagar</h2>
+          <p className="money font-semibold">{formatBRL(restOf(toPay))}</p>
+        </div>
+        <p className="mt-0.5 text-xs text-muted">
+          {toPay.length} em aberto
+          {lateCount > 0 && <span className="text-coral"> · {lateCount} vencida(s)</span>}
+          {unknownToPay > 0 && ` · ${unknownToPay} sem valor`}
+        </p>
+        {toPay.length ? (
+          <ul className="mt-1 divide-y divide-line">
+            {toPay.map((b) => (
+              <BillItem key={b.id} bill={b} today={today} />
+            ))}
+          </ul>
+        ) : (
+          <p className="py-8 text-center text-sm text-muted">Nenhuma conta em aberto.</p>
+        )}
+        <Link href="/contas/nova" className="-mx-5 mt-1 block border-t border-line py-3.5 text-center text-sm font-semibold text-brand hover:bg-field">
+          + Adicionar conta
+        </Link>
+      </section>
+
+      {toReceive.length > 0 && (
+        <section className="rounded-3xl border border-line bg-card px-5 pt-5 pb-1">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-lg font-semibold">A receber</h2>
+            <p className="money font-semibold">{formatBRL(restOf(toReceive))}</p>
+          </div>
+          <ul className="mt-1 divide-y divide-line">
+            {toReceive.map((b) => (
+              <BillItem key={b.id} bill={b} today={today} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {paid.length > 0 && (
+        <details className="group rounded-3xl border border-line bg-card px-5 py-4">
+          <summary className="flex cursor-pointer list-none items-center justify-between [&::-webkit-details-marker]:hidden">
+            <span className="font-semibold">Pagas e recebidas no mês</span>
+            <span className="text-sm text-muted">
+              {paid.length} <span className="inline-block transition group-open:rotate-90">›</span>
+            </span>
+          </summary>
+          <ul className="mt-2 divide-y divide-line">
+            {paid.map((b) => (
+              <BillItem key={b.id} bill={b} today={today} />
+            ))}
+          </ul>
+        </details>
+      )}
+
+      <p className="pb-2 text-center text-xs text-muted">
+        Filtros, calendário e detalhes em{" "}
+        <Link href={`/contas?mes=${ym}`} className="underline underline-offset-2 hover:text-ink">
+          Contas
+        </Link>
+        .
+      </p>
     </div>
   );
 }
 
-function GoalBar({ value, min, ideal, label }: { value: number; min: number; ideal: number; label: string }) {
-  const pct = Math.min(Math.max(value / ideal, 0), 1) * 100;
-  const minPct = (min / ideal) * 100;
-  const status = value >= ideal ? "Meta ideal batida" : value >= min ? "Meta mínima batida" : `Faltam ${formatBRL(min - value)} para o mínimo`;
+function Flow({
+  label,
+  arrow,
+  value,
+  done,
+  doneLabel,
+  color,
+  pct,
+  href,
+}: {
+  label: string;
+  arrow: string;
+  value: number;
+  done: number;
+  doneLabel: string;
+  color: string;
+  pct: number;
+  href: string;
+}) {
   return (
-    <div>
-      <div className="flex items-baseline justify-between text-sm">
-        <span className="text-muted">{label}</span>
-        <span className="money text-lg font-semibold">{formatBRL(value)}</span>
+    <Link href={href} className="block">
+      <div className="flex items-end justify-between gap-3">
+        <p className="flex items-center gap-2 text-sm text-muted">
+          <span aria-hidden="true">{arrow}</span>
+          {label}
+        </p>
+        <p className="money text-[28px] font-semibold leading-none">{formatBRL(value)}</p>
       </div>
-      <div className="relative mt-2 h-3 rounded-full bg-paper">
-        <div className="h-full rounded-full bg-[#23926f]" style={{ width: `${pct}%` }} />
-        <div className="absolute inset-y-[-3px] w-[2px] bg-ink/60" style={{ left: `${minPct}%` }} title="Meta mínima" />
+      <div className="mt-3 h-1.5 w-full rounded-full bg-field">
+        <div className={`h-full rounded-full ${color}`} style={{ width: `${value > 0 ? Math.max(pct, 2) : 0}%` }} />
       </div>
-      <p className={`mt-1.5 text-xs font-medium ${value >= min ? "text-brand" : "text-coral"}`}>
-        {value >= min ? "✓ " : "● "}
-        {status}
+      <p className="money mt-1.5 text-right text-xs text-muted">
+        {doneLabel} {formatBRL(done)}
       </p>
-    </div>
+    </Link>
   );
 }

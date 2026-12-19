@@ -41,19 +41,19 @@ export function FilterBar({
   const [y] = month.split("-");
   const chip = (active: boolean) =>
     `shrink-0 rounded-full border px-3 py-1.5 text-sm font-medium transition ${
-      active ? "border-ink bg-ink text-white" : "border-line bg-white text-muted hover:text-ink"
+      active ? "border-ink bg-ink text-paper" : "border-line bg-field text-muted hover:text-ink"
     }`;
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-1">
-          <Link href={hrefWith(path, params, { mes: shiftMonth(month, -1) })} className="rounded-lg px-2 py-1 text-xl text-muted hover:bg-white" aria-label="Mês anterior">
+          <Link href={hrefWith(path, params, { mes: shiftMonth(month, -1) })} className="rounded-lg px-2 py-1 text-xl text-muted hover:bg-field" aria-label="Mês anterior">
             ‹
           </Link>
           <h1 className="min-w-36 text-center text-xl font-semibold capitalize tracking-tight">
             {monthLabel(month)} <span className="text-muted">{y}</span>
           </h1>
-          <Link href={hrefWith(path, params, { mes: shiftMonth(month, 1) })} className="rounded-lg px-2 py-1 text-xl text-muted hover:bg-white" aria-label="Próximo mês">
+          <Link href={hrefWith(path, params, { mes: shiftMonth(month, 1) })} className="rounded-lg px-2 py-1 text-xl text-muted hover:bg-field" aria-label="Próximo mês">
             ›
           </Link>
         </div>
@@ -110,7 +110,7 @@ export function unknownHint(n: number) {
 const STATUS: Record<Bill["status"], { label: string; cls: string }> = {
   open: { label: "Pendente", cls: "bg-paper text-ink" },
   paid: { label: "Pago", cls: "bg-brand-soft text-brand-ink" },
-  renegotiating: { label: "Renegociar", cls: "bg-amber-100 text-amber-900" },
+  renegotiating: { label: "Renegociar", cls: "bg-warn-soft text-warn" },
   canceled: { label: "Cancelada", cls: "bg-paper text-muted line-through" },
 };
 

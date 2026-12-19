@@ -81,20 +81,20 @@ async function Projection({ searchParams }: { searchParams: PageProps<"/projecao
   for (const i of installments) installmentsByMonth.set(i.dueMonth, (installmentsByMonth.get(i.dueMonth) ?? 0) + i.amountCents);
 
   const params = { amb: envId, mes: month.slice(0, 7), saldo: sp.saldo === "0" ? "0" : null, previstas: useExpected ? "1" : null };
-  const toggle = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs font-medium ${on ? "border-brand bg-brand-soft text-brand-ink" : "border-line bg-white text-muted"}`;
+  const toggle = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs font-medium ${on ? "border-brand bg-brand-soft text-brand-ink" : "border-line bg-field text-muted"}`;
 
   return (
     <div className="space-y-5">
       <FilterBar path="/projecao" params={params} month={month} envId={envId} environments={environments} />
 
-      <Card className="bg-ink text-white">
-        <p className="text-sm text-white/70">
+      <Card className="hero-card">
+        <p className="text-sm text-muted">
           Para quitar as pendências até {monthLabel(month)} entre {shortDate(periodStart)} e {shortDate(periodEnd)} ({plan.daysLeft} dias)
         </p>
         <p className="money mt-2 text-4xl font-semibold tracking-tight">{formatBRL(plan.requiredDailyCents)}</p>
-        <p className="mt-1 text-sm text-white/70">de lucro líquido por dia</p>
+        <p className="mt-1 text-sm text-muted">de lucro líquido por dia</p>
         {debt.unknownCount > 0 && (
-          <p className="mt-3 rounded-lg bg-white/10 px-3 py-2 text-xs text-white/85">
+          <p className="mt-3 rounded-lg bg-warn-soft px-3 py-2 text-xs text-warn">
             Atenção: {debt.unknownCount} conta(s) ainda sem valor informado não entram nessa conta. O valor real necessário é maior.
           </p>
         )}

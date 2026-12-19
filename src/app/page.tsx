@@ -41,7 +41,7 @@ export default function Home() {
 
       <Link
         href="/entrar"
-        className="mt-10 inline-flex w-full items-center justify-center rounded-xl bg-brand px-4 py-4 text-base font-semibold text-white transition hover:bg-brand-ink"
+        className="mt-10 inline-flex w-full items-center justify-center rounded-xl bg-brand px-4 py-4 text-base font-semibold text-on-brand transition hover:bg-brand-ink"
       >
         Começar
       </Link>

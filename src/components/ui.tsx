@@ -4,7 +4,7 @@ import { useFormStatus } from "react-dom";
 import type { ComponentProps, ReactNode } from "react";
 
 export const inputClass =
-  "w-full rounded-xl border border-line bg-white px-3.5 py-3 text-base text-ink placeholder:text-muted/70 outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15";
+  "w-full rounded-xl border border-line bg-field px-3.5 py-3 text-base text-ink placeholder:text-muted/70 outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15";
 
 export const labelClass = "mb-1.5 block text-sm font-medium text-ink";
 
@@ -17,8 +17,8 @@ export function SubmitButton({
 }: ComponentProps<"button"> & { pendingText?: string; variant?: "primary" | "ghost" | "danger" }) {
   const { pending } = useFormStatus();
   const styles = {
-    primary: "bg-brand text-white hover:bg-brand-ink disabled:bg-brand/60",
-    ghost: "border border-line bg-white text-ink hover:bg-paper",
+    primary: "bg-brand text-on-brand hover:brightness-110 disabled:bg-brand/60",
+    ghost: "border border-line bg-field text-ink hover:border-muted",
     danger: "text-coral hover:bg-coral-soft",
   }[variant];
   return (

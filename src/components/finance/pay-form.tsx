@@ -17,7 +17,7 @@ export function PayPanel({ billId, remainingCents, receivable, today, onClose }:
     return <p className="mt-2 rounded-lg bg-brand-soft px-3 py-2 text-sm font-medium text-brand-ink">✓ {receivable ? "Recebimento" : "Pagamento"} registrado</p>;
   }
   return (
-    <form action={action} className="mt-2 w-full space-y-2 rounded-xl border border-line bg-white p-3">
+    <form action={action} className="mt-2 w-full space-y-2 rounded-xl border border-line bg-field p-3">
       <input type="hidden" name="bill_id" value={billId} />
       <div className="grid grid-cols-2 gap-2">
         <label className="text-xs text-muted">
@@ -49,7 +49,7 @@ export function PayButton({ open, onClick, receivable }: { open: boolean; onClic
       type="button"
       onClick={onClick}
       aria-expanded={open}
-      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${open ? "border-brand text-brand" : "border-line bg-white text-ink hover:border-brand hover:text-brand"}`}
+      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${open ? "border-brand text-brand" : "border-line bg-field text-ink hover:border-brand hover:text-brand"}`}
     >
       {receivable ? "Receber" : "Pagar"}
     </button>

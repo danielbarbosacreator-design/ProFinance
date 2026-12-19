@@ -28,7 +28,7 @@ export function EntryForm({
         {(Object.keys(ENTRY_LABELS) as (keyof typeof ENTRY_LABELS)[]).map((k) => (
           <label
             key={k}
-            className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-medium ${type === k ? "border-ink bg-ink text-white" : "border-line bg-white text-muted"}`}
+            className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-medium ${type === k ? "border-ink bg-ink text-paper" : "border-line bg-field text-muted"}`}
           >
             <input type="radio" name="type" value={k} checked={type === k} onChange={() => setType(k)} className="sr-only" />
             {ENTRY_LABELS[k]}
