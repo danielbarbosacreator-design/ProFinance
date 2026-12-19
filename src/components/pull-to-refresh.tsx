@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
 const TRIGGER = 72; // distância (px) para atualizar
 const MAX = 120;
+const MIN_SPIN = 700; // ms mínimos girando
 
 /**
  * Puxar a tela para baixo atualiza os dados (sem recarregar a página).
@@ -14,11 +15,38 @@ export function PullToRefresh() {
   const router = useRouter();
   const [pull, setPull] = useState(0);
   const [pending, start] = useTransition();
+  const [loading, setLoading] = useState(false);
   const startY = useRef<number | null>(null);
   const pullRef = useRef(0);
+  const run = useRef<{ t0: number; sawPending: boolean; fallback: number } | null>(null);
+
+  // Fim da atualização: segura o giro um instante (para dar para perceber) e avisa a tela para refazer os números.
+  const finish = useCallback(() => {
+    const r = run.current;
+    if (!r) return;
+    run.current = null;
+    window.clearTimeout(r.fallback);
+    const wait = Math.max(0, MIN_SPIN - (performance.now() - r.t0));
+    window.setTimeout(() => {
+      setLoading(false);
+      window.dispatchEvent(new Event("pf:refreshed"));
+    }, wait);
+  }, []);
 
   useEffect(() => {
-    const refresh = () => start(() => router.refresh());
+    if (!run.current) return;
+    if (pending) run.current.sawPending = true;
+    else if (run.current.sawPending) finish();
+  }, [pending, finish]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (run.current) return; // já está atualizando
+      run.current = { t0: performance.now(), sawPending: false, fallback: window.setTimeout(finish, 8000) };
+      setLoading(true);
+      window.dispatchEvent(new Event("pf:refreshing"));
+      start(() => router.refresh());
+    };
 
     const onStart = (e: TouchEvent) => {
       startY.current = window.scrollY <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
@@ -54,11 +82,12 @@ export function PullToRefresh() {
       window.removeEventListener("touchcancel", onEnd);
       window.removeEventListener("pf:refresh", refresh);
     };
-  }, [router]);
+  }, [router, finish]);
 
-  const visible = pending || pull > 8;
+  const busy = loading || pending;
+  const visible = busy || pull > 8;
   const progress = Math.min(1, pull / TRIGGER);
-  const y = pending ? 18 : Math.min(pull, MAX) - 34;
+  const y = busy ? 18 : Math.min(pull, MAX) - 34;
 
   return (
     <div
@@ -79,14 +108,14 @@ export function PullToRefresh() {
           stroke="currentColor"
           strokeWidth="2.2"
           strokeLinecap="round"
-          className={pending ? "animate-spin" : ""}
-          style={pending ? undefined : { transform: `rotate(${progress * 300}deg)`, opacity: 0.35 + progress * 0.65 }}
+          className={busy ? "animate-spin" : ""}
+          style={busy ? undefined : { transform: `rotate(${progress * 300}deg)`, opacity: 0.35 + progress * 0.65 }}
         >
           <path d="M20 12a8 8 0 11-2.34-5.66M20 4v4h-4" />
         </svg>
       </span>
       <span className="sr-only" role="status">
-        {pending ? "Atualizando" : ""}
+        {busy ? "Atualizando" : ""}
       </span>
     </div>
   );

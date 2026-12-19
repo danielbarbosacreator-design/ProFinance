@@ -5,6 +5,7 @@ import { Avatar } from "@/components/avatar";
 import { BillItem } from "@/components/finance/bill-item";
 import { BillTabs } from "@/components/finance/bill-tabs";
 import { AnimatedMoney } from "@/components/motion/animated-money";
+import { Replay } from "@/components/motion/replay";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LinkPending } from "@/components/link-pending";
 import { PageTransition } from "@/components/motion/page-transition";
@@ -169,6 +170,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
           </div>
           {paidPct !== null && (
             <div className="relative h-[78px] w-[78px] shrink-0" role="img" aria-label={`${paidPct}% das contas do mês já pagas`}>
+              <Replay>
               <svg width="78" height="78" viewBox="0 0 78 78" aria-hidden="true">
                 <circle cx="39" cy="39" r={R} fill="none" stroke="var(--color-veil)" strokeOpacity="0.1" strokeWidth="6" />
                 <circle
@@ -181,10 +183,12 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
                   strokeLinecap="round"
                   strokeDasharray={`${(C * paidPct) / 100} ${C}`}
                   transform="rotate(-90 39 39)"
+                  className="ring-draw"
                 />
               </svg>
+              </Replay>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="money text-[17px] font-semibold">{paidPct}%</span>
+                <AnimatedMoney cents={paidPct} format="pct" className="money text-[17px] font-semibold" />
                 <span className="text-[10px] text-soft">pago</span>
               </div>
             </div>
@@ -315,7 +319,9 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
                   </span>
                 )}
                 <div className="flex h-[140px] w-3.5 items-end rounded-full bg-veil/[0.07]" role="img" aria-label={`Dias ${w.label}: ${formatBRL(w.cents)}`}>
-                  <div className={`grow-y w-3.5 rounded-full ${w.current ? "bg-ink" : "bg-chart-out"}`} style={{ height: `${w.pct}%` }} />
+                  <Replay>
+                    <div className={`grow-y w-3.5 rounded-full ${w.current ? "bg-ink" : "bg-chart-out"}`} style={{ height: `${w.pct}%` }} />
+                  </Replay>
                 </div>
                 <span className={`text-[11px] ${w.current ? "font-semibold text-ink" : "text-muted"}`}>{w.label}</span>
               </div>
