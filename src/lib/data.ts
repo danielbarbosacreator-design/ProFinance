@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { supabaseEnv } from "@/lib/supabase/env";
@@ -43,46 +44,46 @@ export type Category = { id: string; name: string; kind: "expense" | "income" };
 export type Balance = { userId: string; netCents: number };
 
 /** Usuário logado (validado pelo Supabase). Redireciona para /entrar se não houver sessão. */
-export async function requireUser() {
+export const requireUser = cache(async function requireUser() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
   if (!claims?.sub) redirect("/entrar");
   return { id: claims.sub as string, email: (claims.email as string | undefined) ?? "" };
-}
+});
 
-export async function getHousehold(userId: string): Promise<Household | null> {
+/**
+ * Casal da pessoa numa consulta só: o RLS só devolve membros do próprio casal,
+ * e cada pessoa está em no máximo um casal.
+ */
+export const getHousehold = cache(async function getHousehold(userId: string): Promise<Household | null> {
   const supabase = await createClient();
-
-  const { data: mine } = await supabase
+  const { data: rows } = await supabase
     .from("household_members")
-    .select("household_id")
-    .eq("user_id", userId)
-    .maybeSingle();
+    .select("user_id, role, household_id, households(id, name, default_split), profiles(display_name, avatar_path)")
+    .order("joined_at");
+  const mine = (rows ?? []).find((r) => r.user_id === userId);
   if (!mine) return null;
-
-  const [{ data: household }, { data: members }] = await Promise.all([
-    supabase.from("households").select("id, name, default_split").eq("id", mine.household_id).single(),
-    supabase
-      .from("household_members")
-      .select("user_id, role, profiles(display_name, avatar_path)")
-      .eq("household_id", mine.household_id)
-      .order("joined_at"),
-  ]);
-  if (!household) return null;
+  const h = mine.households as unknown as { id: string; name: string; default_split: SplitMode } | null;
+  if (!h) return null;
 
   return {
-    id: household.id,
-    name: household.name,
-    defaultSplit: household.default_split,
-    members: (members ?? []).map((m) => ({
-      userId: m.user_id,
-      role: m.role,
-      name: (m.profiles as { display_name?: string } | null)?.display_name || "Sem nome",
-      avatarUrl: avatarUrl((m.profiles as { avatar_path?: string | null } | null)?.avatar_path),
-    })),
+    id: h.id,
+    name: h.name,
+    defaultSplit: h.default_split,
+    members: (rows ?? [])
+      .filter((m) => m.household_id === mine.household_id)
+      .map((m) => {
+        const prof = m.profiles as unknown as { display_name?: string; avatar_path?: string | null } | null;
+        return {
+          userId: m.user_id,
+          role: m.role,
+          name: prof?.display_name || "Sem nome",
+          avatarUrl: avatarUrl(prof?.avatar_path),
+        };
+      }),
   };
-}
+});
 
 export async function getTransactions(householdId: string, from: string, to: string): Promise<Transaction[]> {
   const supabase = await createClient();

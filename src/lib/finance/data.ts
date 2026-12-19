@@ -29,8 +29,7 @@ export async function loadContext(searchParams: Promise<SP>): Promise<FinanceCon
   const month = mes && /^\d{4}-\d{2}$/.test(mes) ? `${mes}-01` : `${today.slice(0, 7)}-01`;
 
   const supabase = await createClient();
-  await supabase.rpc("generate_recurring_bills", { p_month: month });
-  const environments = await getEnvironments();
+  const [, environments] = await Promise.all([supabase.rpc("generate_recurring_bills", { p_month: month }), getEnvironments()]);
   const amb = one(sp.amb);
   const envId = amb && environments.some((e) => e.id === amb) ? amb : null;
 

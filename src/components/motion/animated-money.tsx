@@ -12,7 +12,7 @@ export function AnimatedMoney({ cents, className }: { cents: number; className?:
     const start = from.current;
     from.current = cents;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const dur = reduce || start === cents ? 0 : 750;
+    const dur = reduce || start === cents ? 0 : 600;
     const t0 = performance.now();
     let raf = 0;
     const tick = (t: number) => {

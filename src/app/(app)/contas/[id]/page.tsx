@@ -5,8 +5,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BillForm } from "@/components/finance/bill-form";
 import { PayForm } from "@/components/finance/pay-form";
-import { Card, SubmitButton } from "@/components/ui";
-import { isOpen, remainingCents } from "@/lib/finance/calc";
+import { Card } from "@/components/ui";
+import { ConfirmSubmit } from "@/components/confirm-submit";
+import { isOpen, isOverdue, remainingCents } from "@/lib/finance/calc";
 import { getBill, getCategoriesFor, getEnvironments } from "@/lib/finance/data";
 import { getHousehold, requireUser } from "@/lib/data";
 import { shortDate, todayISO } from "@/lib/dates";
@@ -52,40 +53,63 @@ async function BillDetail({ params }: { params: PageProps<"/contas/[id]">["param
   const today = todayISO();
   const rest = remainingCents(bill);
 
+  const receivable = bill.direction === "receivable";
+  const late = !receivable && isOverdue(bill, today);
+  const status = receivable
+    ? { label: bill.recurringRuleId ? "Entrada · todo mês" : "Entrada", cls: "bg-white/10 text-ink" }
+    : bill.status === "paid"
+      ? { label: "Paga", cls: "bg-paid-soft text-paid-ink" }
+      : bill.status === "canceled"
+        ? { label: "Cancelada", cls: "bg-white/10 text-muted" }
+        : late
+          ? { label: "Vencida", cls: "bg-late-soft text-late-ink" }
+          : bill.status === "renegotiating"
+            ? { label: "Renegociar", cls: "bg-soon-soft text-soon-ink" }
+            : { label: "A vencer", cls: "bg-soon-soft text-soon-ink" };
+  const details = [
+    bill.dueDate ? `${receivable ? "dia" : late ? "venceu" : "vence"} ${shortDate(bill.dueDate)}` : "sem data",
+    bill.installmentNumber && bill.installmentTotal ? `parcela ${bill.installmentNumber}/${bill.installmentTotal}` : null,
+  ].filter(Boolean);
+
   return (
     <div className="mt-3 space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{bill.description}</h1>
-        {isOpen(bill) && <PayForm billId={bill.id} remainingCents={rest} receivable={bill.direction === "receivable"} today={today} />}
-      </div>
+      <section className="hero-card rise rounded-[26px] p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${status.cls}`}>{status.label}</span>
+            <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight">{bill.description}</h1>
+            <p className="mt-1 text-sm text-muted">{details.join(" · ")}</p>
+          </div>
+          {!receivable && isOpen(bill) && <PayForm billId={bill.id} remainingCents={rest} receivable={false} today={today} />}
+        </div>
+        <p className="money mt-4 text-[32px] font-semibold leading-none">
+          {bill.amountCents === null ? <span className="text-2xl text-muted">valor a informar</span> : `${receivable ? "+ " : ""}${formatBRL(bill.amountCents)}`}
+        </p>
+        {!receivable && rest !== null && rest > 0 && bill.paidCents > 0 && (
+          <p className="money mt-2 text-sm text-soon-ink">Pago {formatBRL(bill.paidCents)} · falta {formatBRL(rest)}</p>
+        )}
+      </section>
 
-      <Card>
-        <h2 className="mb-3 font-semibold">Pagamentos registrados</h2>
-        {payments?.length ? (
+      {!receivable && (payments?.length ?? 0) > 0 && (
+        <Card>
+          <h2 className="mb-2 font-semibold">Pagamentos</h2>
           <ul className="divide-y divide-line text-sm">
-            {payments.map((p) => (
-              <li key={p.id} className="flex items-center justify-between py-2">
+            {payments!.map((p) => (
+              <li key={p.id} className="flex items-center justify-between py-2.5">
                 <span>
                   {shortDate(p.paid_on)} {p.note && <span className="text-muted">· {p.note}</span>}
                 </span>
                 <span className="flex items-center gap-3">
                   <span className="money font-medium">{formatBRL(Number(p.amount_cents))}</span>
                   <form action={deletePayment.bind(null, p.id)}>
-                    <button className="text-xs text-muted hover:text-coral">Desfazer</button>
+                    <button className="press text-xs text-muted hover:text-ink">Desfazer</button>
                   </form>
                 </span>
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="text-sm text-muted">
-            {bill.status === "paid" ? "Marcada como paga, sem data de pagamento registrada." : "Nenhum pagamento ainda."}
-          </p>
-        )}
-        {rest !== null && rest > 0 && bill.paidCents > 0 && (
-          <p className="money mt-2 text-sm text-coral">Falta {formatBRL(rest)}</p>
-        )}
-      </Card>
+        </Card>
+      )}
 
       <Card>
         <BillForm
@@ -99,9 +123,9 @@ async function BillDetail({ params }: { params: PageProps<"/contas/[id]">["param
       </Card>
 
       <form action={deleteBill.bind(null, bill.id)} className="text-center">
-        <SubmitButton variant="danger" pendingText="Excluindo…">
-          Excluir conta
-        </SubmitButton>
+        <ConfirmSubmit message={`Excluir "${bill.description}"? Isso não pode ser desfeito.`}>
+          {receivable ? "Excluir entrada" : "Excluir conta"}
+        </ConfirmSubmit>
       </form>
     </div>
   );

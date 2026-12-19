@@ -39,7 +39,7 @@ export function AmountPad({ name, defaultCents, hint }: { name: string; defaultC
     <div>
       <input type="hidden" name={name} value={raw} />
       <div className="py-2 text-center" aria-live="polite">
-        <p className="money text-[52px] font-semibold leading-none">
+        <p className="text-[52px] font-semibold leading-none tracking-tight [font-feature-settings:normal]">
           <span className="mr-1.5 align-[14px] text-[26px] font-medium text-muted">R$</span>
           {raw ? pretty(raw) : <span className="text-muted/60">0</span>}
           <span className="caret ml-1 inline-block h-11 w-0.5 bg-ink align-[-4px]" aria-hidden="true" />

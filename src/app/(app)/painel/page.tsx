@@ -149,7 +149,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
       </div>
 
       {/* Cartão principal */}
-      <section className="hero-card rise rounded-[28px] p-5" style={{ "--d": "60ms" } as React.CSSProperties}>
+      <section className="hero-card rise rounded-[28px] p-5" style={{ "--d": "40ms" } as React.CSSProperties}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[13px] text-[#a1a1a6]">{positive ? "Sobra no mês" : "Falta no mês"}</p>
@@ -206,7 +206,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
       </section>
 
       {/* Atalhos */}
-      <div className="rise grid grid-cols-2 gap-2.5" style={{ "--d": "120ms" } as React.CSSProperties}>
+      <div className="rise grid grid-cols-2 gap-2.5" style={{ "--d": "80ms" } as React.CSSProperties}>
         <Link
           href={`/contas/nova?mes=${ym}&tipo=receber`}
           transitionTypes={["nav-forward"]}
@@ -226,7 +226,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
       </div>
 
       {/* Entradas em cartões */}
-      <section id="entradas" className="rise scroll-mt-6" style={{ "--d": "180ms" } as React.CSSProperties}>
+      <section id="entradas" className="rise scroll-mt-6" style={{ "--d": "120ms" } as React.CSSProperties}>
         <div className="flex items-baseline justify-between">
           <h2 className="text-lg font-semibold">Entradas</h2>
           <span className="money text-sm text-[#a1a1a6]">{formatBRL(s.inTotal)}</span>
@@ -270,7 +270,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
 
       {/* Contas por semana */}
       {showWeeks && (
-        <section className="rise rounded-[26px] border border-white/[0.08] bg-white/[0.04] p-5" style={{ "--d": "240ms" } as React.CSSProperties}>
+        <section className="rise rounded-[26px] border border-white/[0.08] bg-white/[0.04] p-5" style={{ "--d": "160ms" } as React.CSSProperties}>
           <div className="flex items-baseline justify-between">
             <h2 className="text-lg font-semibold">Contas por semana</h2>
             <span className="text-xs text-muted">pendentes</span>
@@ -298,7 +298,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
       )}
 
       {/* Contas */}
-      <section id="contas" className="rise scroll-mt-6" style={{ "--d": "300ms" } as React.CSSProperties}>
+      <section id="contas" className="rise scroll-mt-6" style={{ "--d": "200ms" } as React.CSSProperties}>
         <BillTabs
           pendingCount={toPay.length}
           paidCount={paid.length}
