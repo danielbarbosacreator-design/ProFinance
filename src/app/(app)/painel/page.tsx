@@ -107,7 +107,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
 
         <div className="mt-6 flex items-end justify-between border-t border-line pt-5">
           <p className="text-sm text-muted">{positive ? "Sobra no mês" : "Falta no mês"}</p>
-          <AnimatedMoney cents={Math.abs(s.result)} className={`money text-3xl font-semibold ${positive ? "text-brand" : "text-coral"}`} />
+          <AnimatedMoney cents={Math.abs(s.result)} className="money text-3xl font-semibold text-ink" />
         </div>
         {(s.unknownOut > 0 || s.unknownIn > 0) && (
           <p className="mt-3 text-xs text-muted">
@@ -134,7 +134,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
       <section id="entradas" className="rise scroll-mt-20 rounded-3xl border border-line bg-card px-5 pt-5" style={{ "--d": "140ms" } as React.CSSProperties}>
         <div className="flex items-baseline justify-between">
           <h2 className="text-lg font-semibold">Entradas</h2>
-          <p className="money font-semibold text-brand">{formatBRL(s.inTotal)}</p>
+          <p className="money font-semibold">{formatBRL(s.inTotal)}</p>
         </div>
         {entries.length ? (
           <ul className="stagger mt-1 divide-y divide-line">
@@ -158,7 +158,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
         </div>
         <p className="mt-0.5 text-xs text-muted">
           {toPay.length} em aberto
-          {lateCount > 0 && <span className="text-coral"> · {lateCount} vencida(s)</span>}
+          {lateCount > 0 && <span className="font-medium text-ink"> · {lateCount} vencida(s)</span>}
           {unknownToPay > 0 && ` · ${unknownToPay} sem valor`}
         </p>
         {toPay.length ? (

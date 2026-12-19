@@ -1,24 +1,24 @@
 @import "tailwindcss";
 
-/* Tema escuro, estilo cartão black: preto profundo, grafite e um único acento verde. */
+/* Tema monocromático, estilo cartão black: preto, cinzas e branco. Sem cor de destaque. */
 @theme {
-  --color-paper: #0a0a0b;
-  --color-card: #141416;
-  --color-field: #1c1c1f;
-  --color-ink: #f4f4f3;
-  --color-muted: #8b8b91;
-  --color-line: #26262a;
-  --color-brand: #3ddc97;
-  --color-brand-ink: #9cf0c8;
-  --color-brand-soft: rgb(61 220 151 / 0.12);
-  --color-on-brand: #04130c;
+  --color-paper: #070708;
+  --color-card: #141415;
+  --color-field: #1e1e20;
+  --color-ink: #f5f5f5;
+  --color-muted: #8e8e93;
+  --color-line: #262628;
+  --color-brand: #f5f5f5;
+  --color-brand-ink: #ffffff;
+  --color-brand-soft: rgb(255 255 255 / 0.08);
+  --color-on-brand: #0b0b0c;
   --color-coral: #ff6b5a;
   --color-coral-soft: rgb(255 107 90 / 0.12);
   --color-warn: #f5c451;
   --color-warn-soft: rgb(245 196 81 / 0.12);
-  /* marcas de gráfico validadas para o fundo escuro (dataviz) */
-  --color-chart-in: #24b377;
-  --color-chart-out: #e8584a;
+  /* barras: entra em branco, sai em cinza (sempre com rótulo ao lado) */
+  --color-chart-in: #f5f5f5;
+  --color-chart-out: #5c5c62;
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -40,12 +40,13 @@ body {
   letter-spacing: -0.02em;
 }
 
-/* Cartão de destaque: grafite com brilho verde discreto no canto */
+/* Cartão de destaque: vidro fosco cinza, como cartão black */
 .hero-card {
   background:
-    radial-gradient(120% 80% at 100% 0%, rgb(61 220 151 / 0.16), transparent 55%),
-    linear-gradient(160deg, #1a1a1d 0%, #0f0f11 100%);
-  border: 1px solid #2a2a2e;
+    radial-gradient(120% 90% at 0% 0%, rgb(255 255 255 / 0.10), transparent 55%),
+    linear-gradient(155deg, #2a2a2d 0%, #161618 55%, #0f0f10 100%);
+  border: 1px solid rgb(255 255 255 / 0.09);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 20px 40px -20px rgb(0 0 0 / 0.8);
 }
 
 input[type="date"]::-webkit-calendar-picker-indicator,

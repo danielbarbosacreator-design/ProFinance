@@ -81,7 +81,7 @@ export function AppMenu({ signOut }: { signOut: () => Promise<void> }) {
                 onClick={() => setOpen(false)}
                 className="press flex items-center gap-3 rounded-2xl px-3 py-3.5 text-[15px] font-medium hover:bg-field"
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-field text-brand">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-field text-ink">
                   <Icon d={i.icon} />
                 </span>
                 {i.label}

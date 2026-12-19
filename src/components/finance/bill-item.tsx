@@ -33,7 +33,7 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
         <span
           aria-hidden="true"
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm ${
-            receivable ? "bg-brand-soft text-brand" : late && open ? "bg-coral-soft text-coral" : "bg-field text-muted"
+            receivable ? "bg-brand-soft text-ink" : late && open ? "bg-ink text-paper" : "bg-field text-muted"
           }`}
         >
           {receivable ? "↓" : "↑"}
@@ -42,14 +42,14 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
           <Link href={`/contas/${bill.id}`} transitionTypes={["nav-forward"]} className="line-clamp-2 break-words font-medium leading-snug">
             {bill.description}
           </Link>
-          <p className={`text-xs ${late && !receivable ? "text-coral" : "text-muted"}`}>
+          <p className={`text-xs ${late && !receivable && open ? "font-medium text-ink" : "text-muted"}`}>
             {when}
             {bill.installmentNumber && bill.installmentTotal ? ` · ${bill.installmentNumber}/${bill.installmentTotal}` : ""}
             {bill.status === "renegotiating" ? " · renegociar" : ""}
           </p>
         </div>
         <div className="text-right">
-          <p className={`money whitespace-nowrap text-sm font-semibold ${bill.amountCents === null ? "font-normal text-muted" : receivable ? "text-brand" : bill.status === "paid" ? "text-muted" : ""}`}>
+          <p className={`money whitespace-nowrap text-sm font-semibold ${bill.amountCents === null ? "font-normal text-muted" : receivable ? "text-ink" : bill.status === "paid" ? "text-muted" : ""}`}>
             {bill.amountCents === null
               ? bill.status === "paid"
                 ? "sem valor"

@@ -81,7 +81,7 @@ export function BillForm({
           <label
             key={d}
             className={`cursor-pointer rounded-lg py-2.5 text-center text-sm font-semibold transition ${
-              direction === d ? (d === "receivable" ? "bg-brand text-on-brand" : "bg-coral text-paper") : "text-muted"
+              direction === d ? "bg-ink text-paper" : "text-muted"
             }`}
           >
             <input
@@ -114,7 +114,7 @@ export function BillForm({
                 onClick={() => pickSource(s)}
                 className={`rounded-full border px-3 py-1.5 text-sm transition ${
                   description.trim().toLowerCase() === s.name.toLowerCase()
-                    ? "border-brand bg-brand-soft text-brand"
+                    ? "border-ink bg-ink text-paper"
                     : "border-line bg-field text-ink hover:border-muted"
                 }`}
               >
