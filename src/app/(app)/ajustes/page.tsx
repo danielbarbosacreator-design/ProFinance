@@ -10,6 +10,7 @@ import { formatBRL } from "@/lib/money";
 import { deleteGoal } from "./actions";
 import { BalanceForm, GoalForm, NewEnvironmentForm } from "./finance-settings";
 import { SettingsForm } from "./settings-form";
+import { AvatarPicker } from "./avatar-picker";
 
 export const metadata: Metadata = { title: "Ajustes" };
 
@@ -35,6 +36,10 @@ async function Settings() {
 
   return (
     <div className="mt-6 space-y-6">
+      <Card>
+        <AvatarPicker url={me?.avatarUrl ?? null} name={me?.name && me.name !== "Sem nome" ? me.name : user.email} />
+      </Card>
+
       <Card>
         <h2 className="mb-4 font-semibold">Perfil e casal</h2>
         <SettingsForm

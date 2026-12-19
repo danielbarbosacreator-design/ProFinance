@@ -50,12 +50,15 @@ export function AppMenu({ signOut }: { signOut: () => Promise<void> }) {
 
   return (
     <>
+      {/* Esmaecido atrás da barra: o conteúdo some antes de chegar nela */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-36 bg-gradient-to-t from-paper via-paper/90 to-transparent" />
+
       {/* Barra de baixo */}
       <nav
         aria-label="Navegação"
         className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
       >
-        <div className="flex h-[68px] items-center justify-between rounded-[34px] border border-white/10 bg-[#1e1e21]/95 px-6 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.9)]">
+        <div className="flex h-[68px] items-center justify-between rounded-[34px] border border-white/10 bg-[#1c1c1f] px-6 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.9)]">
           <Link href="/painel" transitionTypes={["nav-back"]} className="press flex w-16 flex-col items-center gap-1 text-[11px] font-semibold text-ink">
             <Icon d={MENU[0].icon} size={22} />
             Início

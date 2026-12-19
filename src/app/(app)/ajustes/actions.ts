@@ -116,3 +116,39 @@ export async function deleteGoal(id: string): Promise<void> {
   await supabase.from("profit_goals").delete().eq("id", id);
   refresh();
 }
+
+const AVATAR_MAX_BYTES = 512 * 1024;
+
+/** Troca a foto: recebe a imagem já reduzida no aparelho (webp), guarda e apaga a anterior. */
+export async function saveAvatar(formData: FormData): Promise<SettingsState> {
+  const user = await requireUser();
+  const file = formData.get("avatar");
+  if (!(file instanceof File) || file.size === 0) return { error: "Escolha uma foto." };
+  const ext = file.type === "image/webp" ? "webp" : file.type === "image/jpeg" ? "jpg" : null;
+  if (!ext || file.size > AVATAR_MAX_BYTES) return { error: "Foto inválida. Tente outra imagem." };
+
+  const supabase = await createClient();
+  const { data: profile } = await supabase.from("profiles").select("avatar_path").eq("id", user.id).single();
+  const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
+
+  const up = await supabase.storage.from("avatars").upload(path, file, { contentType: file.type, cacheControl: "31536000" });
+  if (up.error) return { error: "Não foi possível enviar a foto. Tente de novo." };
+
+  const { error } = await supabase.from("profiles").update({ avatar_path: path }).eq("id", user.id);
+  if (error) {
+    await supabase.storage.from("avatars").remove([path]);
+    return { error: "Não foi possível salvar a foto." };
+  }
+  if (profile?.avatar_path) await supabase.storage.from("avatars").remove([profile.avatar_path]);
+  refresh();
+  return { savedAt: Date.now() };
+}
+
+export async function removeAvatar(): Promise<void> {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const { data: profile } = await supabase.from("profiles").select("avatar_path").eq("id", user.id).single();
+  await supabase.from("profiles").update({ avatar_path: null }).eq("id", user.id);
+  if (profile?.avatar_path) await supabase.storage.from("avatars").remove([profile.avatar_path]);
+  refresh();
+}

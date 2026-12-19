@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Avatar } from "@/components/avatar";
 import { BillItem } from "@/components/finance/bill-item";
 import { BillTabs } from "@/components/finance/bill-tabs";
 import { AnimatedMoney } from "@/components/motion/animated-money";
@@ -112,7 +113,8 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
   const showWeeks = weeks.some((w) => w.cents > 0);
   const hasCurrent = weeks.some((w) => w.current);
 
-  const myName = household.members.find((m) => m.userId === user.id)?.name ?? "";
+  const me = household.members.find((m) => m.userId === user.id);
+  const myName = me?.name ?? "";
   const firstName = myName === "Sem nome" ? "" : myName.split(" ")[0];
   const positive = s.result >= 0;
   const paidPct = s.outTotal > 0 ? Math.round((s.outDone / s.outTotal) * 100) : null;
@@ -123,16 +125,9 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
     <div className="space-y-6">
       {/* Topo: quem e qual mês */}
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-gradient-to-br from-[#3a3a3e] to-[#1c1c1f] font-semibold">
-            {(firstName || "?").charAt(0).toUpperCase()}
-          </span>
-          <span className="text-[13px] leading-tight text-muted">
-            Finanças
-            <br />
-            do casal
-          </span>
-        </div>
+        <Link href="/ajustes" transitionTypes={["nav-forward"]} aria-label="Ajustes e foto" className="press rounded-full">
+          <Avatar url={me?.avatarUrl ?? null} size={44} />
+        </Link>
         <nav aria-label="Mês" className="flex gap-1 rounded-full border border-white/[0.08] bg-white/[0.05] p-1">
           <Link href={`/painel?mes=${shiftMonth(month, -1)}`} className="press rounded-full px-3 py-2 text-[13px] text-muted hover:text-ink">
             {shortMonth(shiftMonth(month, -1))}

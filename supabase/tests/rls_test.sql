@@ -148,3 +148,22 @@ select pg_temp.expect_error($q$ select public.create_transaction('expense', 100,
 
 reset role;
 \echo 'OK: todos os testes de banco passaram'
+
+-- avatar: só um caminho dentro da própria pasta
+do $$
+declare uid uuid;
+begin
+  select id into uid from public.profiles limit 1;
+  begin
+    update public.profiles set avatar_path = '00000000-0000-0000-0000-000000000000/11111111-1111-1111-1111-111111111111.webp' where id = uid;
+    raise exception 'FALHOU: avatar de outra pasta foi aceito';
+  exception when check_violation then null;
+  end;
+  update public.profiles set avatar_path = uid::text || '/11111111-1111-1111-1111-111111111111.webp' where id = uid;
+  update public.profiles set avatar_path = null where id = uid;
+  begin
+    update public.profiles set avatar_path = 'https://exemplo.com/x.webp' where id = uid;
+    raise exception 'FALHOU: url livre aceita como avatar';
+  exception when check_violation then null;
+  end;
+end $$;

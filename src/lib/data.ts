@@ -1,6 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { supabaseEnv } from "@/lib/supabase/env";
 
 export type SplitMode = "equal" | "proportional" | "custom" | "individual";
 
@@ -8,7 +9,13 @@ export type Member = {
   userId: string;
   role: "owner" | "partner";
   name: string;
+  avatarUrl: string | null;
 };
+
+/** URL pública da foto (bucket "avatars"); o caminho já foi validado no banco. */
+export function avatarUrl(path: string | null | undefined): string | null {
+  return path ? `${supabaseEnv().url}/storage/v1/object/public/avatars/${path}` : null;
+}
 
 export type Household = {
   id: string;
@@ -58,7 +65,7 @@ export async function getHousehold(userId: string): Promise<Household | null> {
     supabase.from("households").select("id, name, default_split").eq("id", mine.household_id).single(),
     supabase
       .from("household_members")
-      .select("user_id, role, profiles(display_name)")
+      .select("user_id, role, profiles(display_name, avatar_path)")
       .eq("household_id", mine.household_id)
       .order("joined_at"),
   ]);
@@ -72,6 +79,7 @@ export async function getHousehold(userId: string): Promise<Household | null> {
       userId: m.user_id,
       role: m.role,
       name: (m.profiles as { display_name?: string } | null)?.display_name || "Sem nome",
+      avatarUrl: avatarUrl((m.profiles as { avatar_path?: string | null } | null)?.avatar_path),
     })),
   };
 }
