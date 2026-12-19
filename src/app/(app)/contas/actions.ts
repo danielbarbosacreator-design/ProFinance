@@ -108,6 +108,22 @@ export async function saveBill(_prev: ActionState, formData: FormData): Promise<
   if (id) {
     const { error } = await supabase.from("bills").update(fields).eq("id", id);
     if (error) return { error: friendly(error.message) };
+    if (formData.has("repeat_present")) {
+      const err = await syncRepeat(supabase, {
+        billId: id,
+        householdId,
+        direction,
+        description: fields.description,
+        environmentId,
+        categoryId,
+        amount,
+        dueDate,
+        referenceMonth,
+        userId: user.id,
+        repeat,
+      });
+      if (err) return { error: friendly(err) };
+    }
     refresh();
     return { savedAt: Date.now() };
   }
@@ -147,4 +163,71 @@ export async function removeBill(billId: string): Promise<void> {
   const supabase = await createClient();
   await supabase.from("bills").delete().eq("id", billId);
   refresh();
+}
+
+type Supa = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * Liga/desliga "todo mês" numa conta já existente.
+ * Uma regra nova começa no mês seguinte, para não duplicar o lançamento do mês atual.
+ */
+async function syncRepeat(
+  supabase: Supa,
+  r: {
+    billId: string;
+    householdId: string;
+    direction: "payable" | "receivable";
+    description: string;
+    environmentId: string;
+    categoryId: string | null;
+    amount: number | null;
+    dueDate: string | null;
+    referenceMonth: string;
+    userId: string;
+    repeat: boolean;
+  },
+): Promise<string | null> {
+  const { data: cur } = await supabase.from("bills").select("recurring_rule_id").eq("id", r.billId).maybeSingle();
+  let ruleId: string | null = cur?.recurring_rule_id ?? null;
+  if (!ruleId) {
+    const { data: match } = await supabase
+      .from("recurring_rules")
+      .select("id")
+      .eq("household_id", r.householdId)
+      .eq("direction", r.direction)
+      .eq("description", r.description)
+      .eq("active", true)
+      .limit(1)
+      .maybeSingle();
+    ruleId = match?.id ?? null;
+  }
+  const day = r.dueDate ? Number(r.dueDate.slice(8, 10)) : null;
+  if (r.repeat && !ruleId) {
+    const [y, m] = r.referenceMonth.split("-").map(Number);
+    const next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+    const { error } = await supabase.from("recurring_rules").insert({
+      household_id: r.householdId,
+      environment_id: r.environmentId,
+      direction: r.direction,
+      description: r.description,
+      category_id: r.categoryId,
+      amount_cents: r.amount,
+      day_of_month: day,
+      starts_on: next,
+      created_by: r.userId,
+    });
+    return error?.message ?? null;
+  }
+  if (ruleId) {
+    const { error } = await supabase
+      .from("recurring_rules")
+      .update(
+        r.repeat
+          ? { active: true, description: r.description, environment_id: r.environmentId, amount_cents: r.amount, day_of_month: day }
+          : { active: false },
+      )
+      .eq("id", ruleId);
+    return error?.message ?? null;
+  }
+  return null;
 }

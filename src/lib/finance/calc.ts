@@ -21,6 +21,7 @@ export type Bill = {
   installmentTotal: number | null;
   notes: string | null;
   paidCents: number; // soma dos pagamentos registrados
+  recurringRuleId?: string | null; // entrada/conta que se repete todo mês
 };
 
 export type Payment = { billId: string; environmentId: string; direction: Direction; amountCents: number; paidOn: string };

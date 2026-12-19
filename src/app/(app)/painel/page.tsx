@@ -63,8 +63,11 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
   // em aberto até o mês exibido (inclui atrasadas de meses anteriores)
   const upToMonth = openBills.filter((b) => b.referenceMonth <= month);
   const toPay = upToMonth.filter((b) => b.direction === "payable").sort(byUrgency(today));
-  const toReceive = upToMonth.filter((b) => b.direction === "receivable").sort(byUrgency(today));
-  const paid = monthBills.filter((b) => b.status === "paid");
+  // entradas do mês: tudo que foi lançado como entrada, sem separar "recebido"
+  const entries = monthBills
+    .filter((b) => b.direction === "receivable" && b.status !== "canceled")
+    .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
+  const paid = monthBills.filter((b) => b.direction === "payable" && b.status === "paid");
   const lateCount = toPay.filter((b) => isOverdue(b, today)).length;
   const unknownToPay = toPay.filter((b) => b.amountCents === null).length;
 
@@ -105,9 +108,9 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
 
       {/* Cartão principal: quanto entra, quanto sai, o que sobra */}
       <section className="hero-card rounded-3xl p-6">
-        <Flow label="Entra" arrow="↓" value={s.inTotal} done={s.inDone} doneLabel="já recebido" color="bg-chart-in" pct={(s.inTotal / max) * 100} href={`/contas?mes=${ym}&tipo=receber`} />
+        <Flow label="Entra" arrow="↓" value={s.inTotal} note={`${entries.length} entrada(s) no mês`} color="bg-chart-in" pct={(s.inTotal / max) * 100} href="#entradas" />
         <div className="h-6" />
-        <Flow label="Sai" arrow="↑" value={s.outTotal} done={s.outDone} doneLabel="já pago" color="bg-chart-out" pct={(s.outTotal / max) * 100} href={`/contas?mes=${ym}&tipo=pagar`} />
+        <Flow label="Sai" arrow="↑" value={s.outTotal} note={`já pago ${formatBRL(s.outDone)}`} color="bg-chart-out" pct={(s.outTotal / max) * 100} href="#contas" />
 
         <div className="mt-6 flex items-end justify-between border-t border-line pt-5">
           <p className="text-sm text-muted">{positive ? "Sobra no mês" : "Falta no mês"}</p>
@@ -134,14 +137,6 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
         </Link>
       </div>
 
-      {s.outDone > s.inDone && (
-        <div className="rounded-2xl border border-warn/30 bg-warn-soft px-5 py-4">
-          <p className="text-sm text-warn">
-            Já saiu {formatBRL(s.outDone)} este mês, mas só {formatBRL(s.inDone)} está marcado como recebido. O que já caiu na conta, marque em <strong>Recebi</strong>; o que ainda não foi lançado, use <strong>Lançar entrada</strong>.
-          </p>
-        </div>
-      )}
-
       {goal && goalToday !== null && (
         <Link href={`/projecao?mes=${ym}`} className="flex items-center justify-between rounded-2xl border border-line bg-card px-5 py-4 hover:border-muted">
           <div>
@@ -156,10 +151,30 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
         </Link>
       )}
 
-      {/* Contas a pagar */}
-      <section className="rounded-3xl border border-line bg-card px-5 pt-5">
+      {/* Entradas: o que entra no mês (clientes, Pro Creator…) */}
+      <section id="entradas" className="scroll-mt-20 rounded-3xl border border-line bg-card px-5 pt-5">
         <div className="flex items-baseline justify-between">
-          <h2 className="text-lg font-semibold">Contas a pagar</h2>
+          <h2 className="text-lg font-semibold">Entradas</h2>
+          <p className="money font-semibold text-brand">{formatBRL(s.inTotal)}</p>
+        </div>
+        {entries.length ? (
+          <ul className="mt-1 divide-y divide-line">
+            {entries.map((b) => (
+              <BillItem key={b.id} bill={b} today={today} />
+            ))}
+          </ul>
+        ) : (
+          <p className="py-6 text-center text-sm text-muted">Nenhuma entrada lançada neste mês.</p>
+        )}
+        <Link href={`/contas/nova?mes=${ym}&tipo=receber`} className="-mx-5 mt-1 block border-t border-line py-3.5 text-center text-sm font-semibold text-brand hover:bg-field">
+          + Lançar entrada
+        </Link>
+      </section>
+
+      {/* Contas pendentes */}
+      <section id="contas" className="scroll-mt-20 rounded-3xl border border-line bg-card px-5 pt-5">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-lg font-semibold">Contas pendentes</h2>
           <p className="money font-semibold">{formatBRL(restOf(toPay))}</p>
         </div>
         <p className="mt-0.5 text-xs text-muted">
@@ -181,27 +196,10 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
         </Link>
       </section>
 
-      {toReceive.length > 0 && (
-        <section className="rounded-3xl border border-line bg-card px-5 pt-5">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-lg font-semibold">Entradas a receber</h2>
-            <p className="money font-semibold">{formatBRL(restOf(toReceive))}</p>
-          </div>
-          <ul className="mt-1 divide-y divide-line">
-            {toReceive.map((b) => (
-              <BillItem key={b.id} bill={b} today={today} />
-            ))}
-          </ul>
-          <Link href={`/contas/nova?mes=${ym}&tipo=receber`} className="-mx-5 mt-1 block border-t border-line py-3.5 text-center text-sm font-semibold text-brand hover:bg-field">
-            + Lançar entrada
-          </Link>
-        </section>
-      )}
-
       {paid.length > 0 && (
         <details className="group rounded-3xl border border-line bg-card px-5 py-4">
           <summary className="flex cursor-pointer list-none items-center justify-between [&::-webkit-details-marker]:hidden">
-            <span className="font-semibold">Pagas e recebidas no mês</span>
+            <span className="font-semibold">Contas pagas</span>
             <span className="text-sm text-muted">
               {paid.length} <span className="inline-block transition group-open:rotate-90">›</span>
             </span>
@@ -229,8 +227,7 @@ function Flow({
   label,
   arrow,
   value,
-  done,
-  doneLabel,
+  note,
   color,
   pct,
   href,
@@ -238,8 +235,7 @@ function Flow({
   label: string;
   arrow: string;
   value: number;
-  done: number;
-  doneLabel: string;
+  note: string;
   color: string;
   pct: number;
   href: string;
@@ -257,7 +253,7 @@ function Flow({
         <div className={`h-full rounded-full ${color}`} style={{ width: `${value > 0 ? Math.max(pct, 2) : 0}%` }} />
       </div>
       <p className="money mt-1.5 text-right text-xs text-muted">
-        {doneLabel} {formatBRL(done)}
+        {note}
       </p>
     </Link>
   );

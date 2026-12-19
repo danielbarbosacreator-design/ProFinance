@@ -17,13 +17,15 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
   const open = isOpen(bill);
   const late = isOverdue(bill, today);
 
-  const when = bill.status === "paid"
-    ? receivable ? "✓ recebido" : "✓ pago"
-    : late
-      ? `venceu ${shortDate(bill.dueDate!)}`
-      : bill.dueDate
-        ? `vence ${shortDate(bill.dueDate)}`
-        : "sem data";
+  const when = receivable
+    ? [bill.dueDate ? `dia ${shortDate(bill.dueDate)}` : null, bill.recurringRuleId ? "todo mês" : null].filter(Boolean).join(" · ") || "entrada"
+    : bill.status === "paid"
+      ? "✓ pago"
+      : late
+        ? `venceu ${shortDate(bill.dueDate!)}`
+        : bill.dueDate
+          ? `vence ${shortDate(bill.dueDate)}`
+          : "sem data";
 
   return (
     <li className="py-3.5">
@@ -31,7 +33,7 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
         <span
           aria-hidden="true"
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm ${
-            receivable ? "bg-brand-soft text-brand" : late ? "bg-coral-soft text-coral" : "bg-field text-muted"
+            receivable ? "bg-brand-soft text-brand" : late && open ? "bg-coral-soft text-coral" : "bg-field text-muted"
           }`}
         >
           {receivable ? "↓" : "↑"}
@@ -40,27 +42,23 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
           <Link href={`/contas/${bill.id}`} className="line-clamp-2 break-words font-medium leading-snug">
             {bill.description}
           </Link>
-          <p className={`text-xs ${late ? "text-coral" : bill.status === "paid" && receivable ? "text-brand" : "text-muted"}`}>
+          <p className={`text-xs ${late && !receivable ? "text-coral" : "text-muted"}`}>
             {when}
             {bill.installmentNumber && bill.installmentTotal ? ` · ${bill.installmentNumber}/${bill.installmentTotal}` : ""}
             {bill.status === "renegotiating" ? " · renegociar" : ""}
           </p>
         </div>
         <div className="text-right">
-          <p
-            className={`money whitespace-nowrap text-sm font-semibold ${
-              bill.amountCents === null ? "font-normal text-muted" : bill.status === "paid" ? (receivable ? "text-brand" : "text-muted") : ""
-            }`}
-          >
+          <p className={`money whitespace-nowrap text-sm font-semibold ${bill.amountCents === null ? "font-normal text-muted" : receivable ? "text-brand" : bill.status === "paid" ? "text-muted" : ""}`}>
             {bill.amountCents === null
               ? bill.status === "paid"
                 ? "sem valor"
                 : "a informar"
-              : `${bill.status === "paid" && receivable ? "+ " : ""}${formatBRL(open && rest !== null ? rest : bill.amountCents)}`}
+              : `${receivable ? "+ " : ""}${formatBRL(!receivable && open && rest !== null ? rest : bill.amountCents)}`}
           </p>
-          {open && bill.paidCents > 0 && <p className="text-[11px] text-muted">parcial</p>}
+          {!receivable && open && bill.paidCents > 0 && <p className="text-[11px] text-muted">parcial</p>}
         </div>
-        {open && (
+        {open && !receivable && (
           <button
             type="button"
             onClick={() => setPaying((v) => !v)}
@@ -68,7 +66,7 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
               paying ? "bg-ink text-paper" : "bg-field text-ink hover:bg-line"
             }`}
           >
-            {receivable ? "Recebi" : "Pagar"}
+            Pagar
           </button>
         )}
         <details className="relative">
@@ -90,7 +88,7 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
           </div>
         </details>
       </div>
-      {paying && (
+      {paying && !receivable && (
         <PayPanel billId={bill.id} remainingCents={rest} receivable={receivable} today={today} onClose={() => setPaying(false)} />
       )}
     </li>

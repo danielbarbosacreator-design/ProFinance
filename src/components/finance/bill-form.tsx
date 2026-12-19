@@ -44,6 +44,8 @@ export function BillForm({
   const [month, setMonth] = useState(bill?.referenceMonth.slice(0, 7) ?? defaultMonth);
   const [monthTouched, setMonthTouched] = useState(Boolean(bill));
   const [status, setStatus] = useState(bill?.status ?? "open");
+  // entradas costumam ser mensais (clientes fixos, Pro Creator): já vem marcado
+  const [repeat, setRepeat] = useState(bill ? Boolean(bill.recurringRuleId) : defaultDirection === "receivable");
   const descRef = useRef<HTMLInputElement>(null);
 
   const isEntry = direction === "receivable";
@@ -66,14 +68,6 @@ export function BillForm({
     setDueDate(v);
     if (!monthTouched && /^\d{4}-\d{2}/.test(v)) setMonth(v.slice(0, 7));
   }
-
-  const statusOptions: { value: Bill["status"]; label: string }[] = isEntry
-    ? [
-        { value: "open", label: "Vai entrar" },
-        { value: "paid", label: "Já recebi" },
-        ...(bill?.status === "canceled" ? [{ value: "canceled" as const, label: "Cancelada" }] : []),
-      ]
-    : [];
 
   return (
     <form action={action} className="space-y-5">
@@ -98,6 +92,7 @@ export function BillForm({
               onChange={() => {
                 setDirection(d);
                 if (status === "renegotiating" && d === "receivable") setStatus("open");
+                if (!bill) setRepeat(d === "receivable");
               }}
               className="sr-only"
             />
@@ -178,23 +173,10 @@ export function BillForm({
       </div>
 
       {isEntry ? (
-        <div>
-          <p className={labelClass}>Situação</p>
-          <input type="hidden" name="status" value={status} />
-          <div className={`grid gap-1 rounded-xl bg-paper p-1 ${statusOptions.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
-            {statusOptions.map((o) => (
-              <button
-                key={o.value}
-                type="button"
-                onClick={() => setStatus(o.value)}
-                className={`rounded-lg py-2.5 text-sm font-semibold transition ${status === o.value ? "bg-field text-ink" : "text-muted"}`}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
+        <>
+          <input type="hidden" name="status" value={status === "renegotiating" ? "open" : status} />
           <input type="hidden" name="category_id" value={bill?.categoryId ?? ""} />
-        </div>
+        </>
       ) : (
         <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
           <div>
@@ -257,18 +239,17 @@ export function BillForm({
         <textarea id="notes" name="notes" rows={2} maxLength={500} defaultValue={bill?.notes ?? ""} className={inputClass} />
       </div>
 
-      {!bill && (
-        <label className="flex items-start gap-3 rounded-xl border border-line bg-field px-3.5 py-3">
-          <input type="checkbox" name="repeat" className="mt-0.5 h-4 w-4 accent-brand" />
-          <span className="text-sm">
-            <span className="font-medium">{isEntry ? "Entra todo mês" : "Repetir todo mês"}</span>
-            <span className="block text-muted">
-              {isEntry ? "Ex.: retirada mensal do Pro Creator ou um cliente fixo." : "Cria uma conta recorrente no mesmo dia."} Com valor vazio, fica como valor
-              variável.
-            </span>
+      <label className="flex items-start gap-3 rounded-xl border border-line bg-field px-3.5 py-3">
+        {bill && <input type="hidden" name="repeat_present" value="1" />}
+        <input type="checkbox" name="repeat" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand" />
+        <span className="text-sm">
+          <span className="font-medium">{isEntry ? "Entra todo mês" : "Repetir todo mês"}</span>
+          <span className="block text-muted">
+            {isEntry ? "Cliente fixo ou retirada mensal: aparece sozinha nos próximos meses." : "Cria a mesma conta nos próximos meses."} Com valor vazio, fica
+            como valor variável.
           </span>
-        </label>
-      )}
+        </span>
+      </label>
 
       <FormMessage error={state.error} success={state.savedAt ? "Salvo!" : null} />
       <SubmitButton className="w-full">{bill ? "Salvar alterações" : isEntry ? "Salvar entrada" : "Salvar conta"}</SubmitButton>

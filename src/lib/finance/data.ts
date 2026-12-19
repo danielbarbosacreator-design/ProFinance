@@ -69,10 +69,11 @@ type BillRow = {
   installment_total: number | null;
   notes: string | null;
   bill_payments: { amount_cents: number }[];
+  recurring_rule_id: string | null;
 };
 
 const BILL_COLUMNS =
-  "id, environment_id, direction, description, category_id, categories(name), amount_cents, reference_month, due_date, status, installment_number, installment_total, notes, bill_payments(amount_cents)";
+  "id, environment_id, direction, description, category_id, categories(name), amount_cents, reference_month, due_date, status, installment_number, installment_total, notes, recurring_rule_id, bill_payments(amount_cents)";
 
 function mapBill(b: BillRow): Bill {
   return {
@@ -90,6 +91,7 @@ function mapBill(b: BillRow): Bill {
     installmentTotal: b.installment_total,
     notes: b.notes,
     paidCents: (b.bill_payments ?? []).reduce((s, p) => s + Number(p.amount_cents), 0),
+    recurringRuleId: b.recurring_rule_id,
   };
 }
 
