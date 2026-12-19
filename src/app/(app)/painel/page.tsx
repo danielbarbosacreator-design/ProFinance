@@ -130,7 +130,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
       {s.outDone > s.inDone && (
         <div className="flex items-start justify-between gap-4 rounded-2xl border border-warn/30 bg-warn-soft px-5 py-4">
           <p className="text-sm text-warn">
-            Você já pagou {formatBRL(s.outDone)} este mês, mas só {formatBRL(s.inDone)} de entrada está lançado. Lance o que entrou (salário, Pro Creator…) para a conta fechar.
+            Já saiu {formatBRL(s.outDone)} este mês, mas só {formatBRL(s.inDone)} está marcado como recebido. O que já entrou, marque em <strong>Recebi</strong> (em A receber); o que ainda não foi lançado, lance aqui.
           </p>
           <Link href={`/contas/nova?mes=${ym}&tipo=receber`} className="shrink-0 rounded-full bg-warn px-3 py-1.5 text-xs font-semibold text-paper hover:brightness-110">
             Lançar entrada
