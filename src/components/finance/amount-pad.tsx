@@ -53,7 +53,7 @@ export function AmountPad({ name, defaultCents, hint }: { name: string; defaultC
             type="button"
             onClick={() => press(k)}
             aria-label={k === "back" ? "Apagar" : k === "," ? "Vírgula" : k}
-            className="press h-[54px] rounded-[18px] border border-white/[0.07] bg-white/[0.05] text-xl font-medium hover:bg-white/[0.08]"
+            className="press h-[54px] rounded-[18px] border border-veil/[0.07] bg-veil/[0.05] text-xl font-medium hover:bg-veil/[0.08]"
           >
             {k === "back" ? (
               <svg className="mx-auto" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

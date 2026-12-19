@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: { default: "ProFinance", template: "%s · ProFinance" },
   description: "O dinheiro do casal, combinado do jeito de vocês.",
   applicationName: "ProFinance",
-  appleWebApp: { capable: true, title: "ProFinance", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "ProFinance", statusBarStyle: "black" },
   formatDetection: { telephone: false },
 };
 
@@ -17,9 +17,15 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+// Aplica o tema salvo antes de pintar a tela (sem "piscar" de cor ao abrir).
+const THEME_SCRIPT = `try{var t=localStorage.getItem("pf-theme");if(t==="light"){document.documentElement.dataset.theme="light";var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content","#f2f2f0")}}catch(e){}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="pt-BR" className={`${GeistSans.variable} h-full antialiased`}>
+    <html lang="pt-BR" className={`${GeistSans.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-full bg-paper text-ink">{children}</body>
     </html>
   );

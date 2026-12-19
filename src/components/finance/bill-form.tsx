@@ -76,7 +76,7 @@ export function BillForm({
 
       {heading && <h1 className="text-xl font-semibold tracking-tight">{isEntry ? "Nova entrada" : "Nova conta a pagar"}</h1>}
 
-      <div className="grid grid-cols-2 gap-1 rounded-full border border-white/[0.08] bg-white/[0.05] p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-full border border-veil/[0.08] bg-veil/[0.05] p-1">
         {(["receivable", "payable"] as const).map((d) => (
           <label
             key={d}

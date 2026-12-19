@@ -10,7 +10,7 @@ export function Avatar({ url, size = 44, className = "" }: { url: string | null;
       alt=""
       width={size}
       height={size}
-      className={`border border-white/15 object-cover ${className}`}
+      className={`border border-veil/15 object-cover ${className}`}
       style={{ width: size, height: size, borderRadius: radius }}
     />
   ) : (

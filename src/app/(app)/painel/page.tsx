@@ -5,6 +5,7 @@ import { Avatar } from "@/components/avatar";
 import { BillItem } from "@/components/finance/bill-item";
 import { BillTabs } from "@/components/finance/bill-tabs";
 import { AnimatedMoney } from "@/components/motion/animated-money";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { PageTransition } from "@/components/motion/page-transition";
 import { isOverdue, remainingCents, type Bill } from "@/lib/finance/calc";
 import { getBillsForMonth, getBusinessEntries, getOpenBills, loadContext, monthRange } from "@/lib/finance/data";
@@ -128,7 +129,8 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
         <Link href="/ajustes" transitionTypes={["nav-forward"]} aria-label="Ajustes e foto" className="press rounded-[12px]">
           <Avatar url={me?.avatarUrl ?? null} size={44} />
         </Link>
-        <nav aria-label="Mês" className="flex gap-1 rounded-full border border-white/[0.08] bg-white/[0.05] p-1">
+        <div className="flex items-center gap-2">
+        <nav aria-label="Mês" className="flex gap-1 rounded-full border border-veil/[0.08] bg-veil/[0.05] p-1">
           <Link href={`/painel?mes=${shiftMonth(month, -1)}`} className="press rounded-full px-3 py-2 text-[13px] text-muted hover:text-ink">
             {shortMonth(shiftMonth(month, -1))}
           </Link>
@@ -139,6 +141,8 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
             {shortMonth(shiftMonth(month, 1))}
           </Link>
         </nav>
+        <ThemeToggle />
+        </div>
       </div>
 
       <div className="rise">
@@ -152,7 +156,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
       <section className="hero-card rise rounded-[28px] p-5" style={{ "--d": "40ms" } as React.CSSProperties}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[13px] text-[#a1a1a6]">{positive ? "Sobra no mês" : "Falta no mês"}</p>
+            <p className="text-[13px] text-soft">{positive ? "Sobra no mês" : "Falta no mês"}</p>
             <AnimatedMoney cents={Math.abs(s.result)} className="money mt-1.5 block text-[34px] font-semibold leading-none sm:text-[38px]" />
             {s.unknownOut + s.unknownIn > 0 && (
               <p className="mt-2.5 text-xs text-muted">
@@ -178,14 +182,14 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
                 <span className="money text-[17px] font-semibold">{paidPct}%</span>
-                <span className="text-[10px] text-[#a1a1a6]">pago</span>
+                <span className="text-[10px] text-soft">pago</span>
               </div>
             </div>
           )}
         </div>
         <div className="mt-5 grid grid-cols-2 gap-2.5">
-          <a href="#entradas" className="press rounded-[18px] border border-white/[0.08] bg-white/[0.06] p-3.5">
-            <p className="flex items-center gap-1.5 text-xs text-[#a1a1a6]">
+          <a href="#entradas" className="press rounded-[18px] border border-veil/[0.08] bg-veil/[0.06] p-3.5">
+            <p className="flex items-center gap-1.5 text-xs text-soft">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14m0 0l-6-6m6 6l6-6" /></svg>
               Entra
             </p>
@@ -194,8 +198,8 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
               {entries.length} {entries.length === 1 ? "entrada" : "entradas"}
             </p>
           </a>
-          <a href="#contas" className="press rounded-[18px] border border-white/[0.08] bg-white/[0.06] p-3.5">
-            <p className="flex items-center gap-1.5 text-xs text-[#a1a1a6]">
+          <a href="#contas" className="press rounded-[18px] border border-veil/[0.08] bg-veil/[0.06] p-3.5">
+            <p className="flex items-center gap-1.5 text-xs text-soft">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 19V5m0 0l-6 6m6-6l6 6" /></svg>
               Sai
             </p>
@@ -218,7 +222,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
         <Link
           href={`/contas/nova?mes=${ym}&tipo=pagar`}
           transitionTypes={["nav-forward"]}
-          className="press flex h-14 items-center justify-center gap-2 rounded-[18px] border border-white/10 bg-white/[0.05] font-semibold"
+          className="press flex h-14 items-center justify-center gap-2 rounded-[18px] border border-veil/10 bg-veil/[0.05] font-semibold"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 19V5m0 0l-6 6m6-6l6 6" /></svg>
           Lançar conta
@@ -229,7 +233,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
       <section id="entradas" className="rise scroll-mt-6" style={{ "--d": "120ms" } as React.CSSProperties}>
         <div className="flex items-baseline justify-between">
           <h2 className="text-lg font-semibold">Entradas</h2>
-          <span className="money text-sm text-[#a1a1a6]">{formatBRL(s.inTotal)}</span>
+          <span className="money text-sm text-soft">{formatBRL(s.inTotal)}</span>
         </div>
         <div className="no-scrollbar -mx-4 mt-3 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:scroll-px-6 sm:px-6">
           {entries.map((b, i) => (
@@ -238,12 +242,12 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
               href={`/contas/${b.id}`}
               transitionTypes={["nav-forward"]}
               className={`press flex h-32 w-[150px] shrink-0 snap-start flex-col justify-between rounded-[22px] border p-3.5 ${
-                i === 0 ? "border-white/[0.12] bg-gradient-to-br from-[#303034] to-[#19191c]" : "border-white/[0.09] bg-white/[0.05]"
+                i === 0 ? "border-veil/[0.12] bg-gradient-to-br from-raise-from to-raise-to" : "border-veil/[0.09] bg-veil/[0.05]"
               }`}
             >
               <span className="flex min-w-0 items-center gap-2">
                 <span
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${i === 0 ? "bg-ink text-paper" : "bg-white/[0.12]"}`}
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${i === 0 ? "bg-ink text-paper" : "bg-veil/[0.12]"}`}
                 >
                   {b.description.charAt(0).toUpperCase()}
                 </span>
@@ -251,7 +255,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
               </span>
               <span>
                 <span className="money block text-lg font-semibold">{b.amountCents === null ? "a informar" : formatBRL(b.amountCents)}</span>
-                <span className="mt-0.5 block text-[11px] text-[#a1a1a6]">
+                <span className="mt-0.5 block text-[11px] text-soft">
                   {[b.dueDate ? `dia ${shortDate(b.dueDate).slice(0, 2)}` : null, b.recurringRuleId ? "todo mês" : "neste mês"].filter(Boolean).join(" · ")}
                 </span>
               </span>
@@ -260,9 +264,9 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
           <Link
             href={`/contas/nova?mes=${ym}&tipo=receber`}
             transitionTypes={["nav-forward"]}
-            className="press flex h-32 w-[110px] shrink-0 snap-start flex-col items-center justify-center gap-2 rounded-[22px] border border-dashed border-white/20 text-[13px] text-[#a1a1a6]"
+            className="press flex h-32 w-[110px] shrink-0 snap-start flex-col items-center justify-center gap-2 rounded-[22px] border border-dashed border-veil/20 text-[13px] text-soft"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.08] text-lg text-ink">+</span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-veil/[0.08] text-lg text-ink">+</span>
             Nova entrada
           </Link>
         </div>
@@ -270,7 +274,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
 
       {/* Contas por semana */}
       {showWeeks && (
-        <section className="rise rounded-[26px] border border-white/[0.08] bg-white/[0.04] p-5" style={{ "--d": "160ms" } as React.CSSProperties}>
+        <section className="rise rounded-[26px] border border-veil/[0.08] bg-veil/[0.04] p-5" style={{ "--d": "160ms" } as React.CSSProperties}>
           <div className="flex items-baseline justify-between">
             <h2 className="text-lg font-semibold">Contas por semana</h2>
             <span className="text-xs text-muted">pendentes</span>
@@ -283,7 +287,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
                     {formatBRL(w.cents)}
                   </span>
                 )}
-                <div className="flex h-[140px] w-3.5 items-end rounded-full bg-white/[0.07]" role="img" aria-label={`Dias ${w.label}: ${formatBRL(w.cents)}`}>
+                <div className="flex h-[140px] w-3.5 items-end rounded-full bg-veil/[0.07]" role="img" aria-label={`Dias ${w.label}: ${formatBRL(w.cents)}`}>
                   <div className={`grow-y w-3.5 rounded-full ${w.current ? "bg-ink" : "bg-chart-out"}`} style={{ height: `${w.pct}%` }} />
                 </div>
                 <span className={`text-[11px] ${w.current ? "font-semibold text-ink" : "text-muted"}`}>{w.label}</span>
@@ -332,7 +336,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
                 ))}
               </ul>
             ) : (
-              <p className="rounded-[20px] border border-white/[0.07] py-8 text-center text-sm text-muted">Nenhuma conta pendente.</p>
+              <p className="rounded-[20px] border border-veil/[0.07] py-8 text-center text-sm text-muted">Nenhuma conta pendente.</p>
             )
           }
           paid={
@@ -343,14 +347,14 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
                 ))}
               </ul>
             ) : (
-              <p className="rounded-[20px] border border-white/[0.07] py-8 text-center text-sm text-muted">Nenhuma conta paga neste mês.</p>
+              <p className="rounded-[20px] border border-veil/[0.07] py-8 text-center text-sm text-muted">Nenhuma conta paga neste mês.</p>
             )
           }
         />
         <Link
           href={`/contas/nova?mes=${ym}&tipo=pagar`}
           transitionTypes={["nav-forward"]}
-          className="press mt-3 flex h-12 items-center justify-center rounded-2xl border border-dashed border-white/20 text-sm font-medium text-[#a1a1a6]"
+          className="press mt-3 flex h-12 items-center justify-center rounded-2xl border border-dashed border-veil/20 text-sm font-medium text-soft"
         >
           + Adicionar conta
         </Link>

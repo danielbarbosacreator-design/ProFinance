@@ -21,7 +21,7 @@ export function BillTabs({
     `press h-10 rounded-full text-sm transition ${on ? "bg-ink font-semibold text-paper" : "font-medium text-muted hover:text-ink"}`;
   return (
     <div>
-      <div role="tablist" aria-label="Contas" className="grid grid-cols-2 gap-1 rounded-full border border-white/[0.08] bg-white/[0.05] p-1">
+      <div role="tablist" aria-label="Contas" className="grid grid-cols-2 gap-1 rounded-full border border-veil/[0.08] bg-veil/[0.05] p-1">
         <button role="tab" aria-selected={tab === "pending"} onClick={() => setTab("pending")} className={tabClass(tab === "pending")}>
           Pendentes · {pendingCount}
         </button>

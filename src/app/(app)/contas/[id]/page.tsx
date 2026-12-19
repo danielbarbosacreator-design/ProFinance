@@ -56,11 +56,11 @@ async function BillDetail({ params }: { params: PageProps<"/contas/[id]">["param
   const receivable = bill.direction === "receivable";
   const late = !receivable && isOverdue(bill, today);
   const status = receivable
-    ? { label: bill.recurringRuleId ? "Entrada · todo mês" : "Entrada", cls: "bg-white/10 text-ink" }
+    ? { label: bill.recurringRuleId ? "Entrada · todo mês" : "Entrada", cls: "bg-veil/10 text-ink" }
     : bill.status === "paid"
       ? { label: "Paga", cls: "bg-paid-soft text-paid-ink" }
       : bill.status === "canceled"
-        ? { label: "Cancelada", cls: "bg-white/10 text-muted" }
+        ? { label: "Cancelada", cls: "bg-veil/10 text-muted" }
         : late
           ? { label: "Vencida", cls: "bg-late-soft text-late-ink" }
           : bill.status === "renegotiating"

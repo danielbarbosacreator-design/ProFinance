@@ -29,7 +29,7 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
 
   // cor só para a situação: vencida (vermelho), a vencer (laranja), paga (verde)
   const tone = receivable
-    ? { icon: "bg-white/[0.08] text-ink", text: "text-muted" }
+    ? { icon: "bg-veil/[0.08] text-ink", text: "text-muted" }
     : bill.status === "paid"
       ? { icon: "bg-paid-soft text-paid-ink", text: "text-paid-ink" }
       : late
@@ -39,7 +39,7 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
           : { icon: "bg-field text-muted", text: "text-muted" };
 
   return (
-    <li className="rounded-[20px] border border-white/[0.07] bg-white/[0.04] px-3.5 py-3">
+    <li className="rounded-[20px] border border-veil/[0.07] bg-veil/[0.04] px-3.5 py-3">
       <div className="flex items-center gap-3">
         <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${tone.icon}`}>
           {bill.status === "paid" && !receivable ? (
@@ -75,7 +75,7 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
             type="button"
             onClick={() => setPaying((v) => !v)}
             className={`press rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-              paying ? "bg-ink text-paper" : "bg-white/10 text-ink hover:bg-white/15"
+              paying ? "bg-ink text-paper" : "bg-veil/10 text-ink hover:bg-veil/15"
             }`}
           >
             Pagar

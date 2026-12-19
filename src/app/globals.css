@@ -16,6 +16,13 @@
   --color-coral-soft: rgb(255 107 90 / 0.12);
   --color-warn: #f5c451;
   --color-warn-soft: rgb(245 196 81 / 0.12);
+  --color-soft: #a1a1a6;
+  --color-veil: #ffffff;
+  --color-bar: #1c1c1f;
+  --color-raise-from: #303034;
+  --color-raise-to: #19191c;
+  --color-sheet-from: #1f1f22;
+  --color-sheet-to: #131315;
   /* cor só para situação da conta (sempre com texto junto) */
   --color-paid: #3dd68c;
   --color-paid-ink: #5fe0a3;
@@ -33,7 +40,45 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+/* Tema claro: branco clarinho com detalhes pretos. Ativado por data-theme="light" no <html>. */
+:root[data-theme="light"] {
+  --color-paper: #f2f2f0;
+  --color-card: #ffffff;
+  --color-field: #ebebe8;
+  --color-ink: #0b0b0c;
+  --color-muted: #6b6b70;
+  --color-soft: #55555b;
+  --color-line: #e2e2de;
+  --color-brand: #0b0b0c;
+  --color-brand-ink: #000000;
+  --color-brand-soft: rgb(0 0 0 / 0.06);
+  --color-on-brand: #f5f5f5;
+  --color-veil: #000000;
+  --color-bar: #ffffff;
+  --color-raise-from: #ffffff;
+  --color-raise-to: #f1f1ee;
+  --color-sheet-from: #ffffff;
+  --color-sheet-to: #f6f6f3;
+  --color-paid: #12a150;
+  --color-paid-ink: #0e7a3c;
+  --color-paid-soft: rgb(18 161 80 / 0.12);
+  --color-late: #e5383b;
+  --color-late-ink: #c42b2e;
+  --color-late-soft: rgb(229 56 59 / 0.11);
+  --color-soon: #e07a12;
+  --color-soon-ink: #a85600;
+  --color-soon-soft: rgb(224 122 18 / 0.13);
+  --color-chart-in: #0b0b0c;
+  --color-chart-out: #b4b4b9;
+  --plus-glow: rgb(0 0 0 / 0.25);
+  --logo-tile: #0b0b0c;
+  --logo-a: #f5f5f5;
+  color-scheme: light;
+}
+:root { --plus-glow: rgb(255 255 255 / 0.25); --logo-tile: #f5f5f5; --logo-a: #0b0b0c; }
+
 html {
+  transition: background-color 0.3s ease;
   background: var(--color-paper);
   color: var(--color-ink);
   color-scheme: dark;
@@ -58,10 +103,30 @@ body {
   border: 1px solid rgb(255 255 255 / 0.09);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 20px 40px -20px rgb(0 0 0 / 0.8);
 }
+[data-theme="light"] .hero-card {
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgb(255 255 255 / 0.9), transparent 55%),
+    linear-gradient(155deg, #ffffff 0%, #f7f7f5 60%, #efefec 100%);
+  border: 1px solid rgb(0 0 0 / 0.07);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 20px 40px -24px rgb(0 0 0 / 0.25);
+}
+
+/* Troca de tema suave */
+.theme-anim, .theme-anim * { transition: background-color 0.3s ease, border-color 0.3s ease, color 0.2s ease !important; }
+
+/* Sol no escuro (vai para o claro), lua no claro (volta para o escuro) */
+.theme-sun { display: block; }
+.theme-moon { display: none; }
+[data-theme="light"] .theme-sun { display: none; }
+[data-theme="light"] .theme-moon { display: block; }
 
 input[type="date"]::-webkit-calendar-picker-indicator,
 input[type="month"]::-webkit-calendar-picker-indicator {
   filter: invert(1) opacity(0.6);
+}
+[data-theme="light"] input[type="date"]::-webkit-calendar-picker-indicator,
+[data-theme="light"] input[type="month"]::-webkit-calendar-picker-indicator {
+  filter: opacity(0.6);
 }
 
 /* iPhone: campos de data/mês têm largura mínima própria e estouravam a coluna */
