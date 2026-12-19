@@ -3,6 +3,7 @@
 import { useActionState, useRef, useState } from "react";
 import { saveBill, type ActionState } from "@/app/(app)/contas/actions";
 import { FormMessage, SubmitButton, inputClass, labelClass } from "@/components/ui";
+import { AmountPad } from "./amount-pad";
 import type { Bill, Environment } from "@/lib/finance/calc";
 
 type Cat = { id: string; name: string };
@@ -50,8 +51,7 @@ export function BillForm({
 
   const isEntry = direction === "receivable";
   const cats = isEntry ? incomeCategories : expenseCategories;
-  const amount = bill?.amountCents != null ? (bill.amountCents / 100).toFixed(2).replace(".", ",") : "";
-  const otherEnv = environments.find((e) => e.kind === "other") ?? environments.find((e) => e.kind === "personal") ?? environments[0];
+    const otherEnv = environments.find((e) => e.kind === "other") ?? environments.find((e) => e.kind === "personal") ?? environments[0];
 
   function pickSource(s: Source | null) {
     if (s) {
@@ -76,11 +76,11 @@ export function BillForm({
 
       {heading && <h1 className="text-xl font-semibold tracking-tight">{isEntry ? "Nova entrada" : "Nova conta a pagar"}</h1>}
 
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-paper p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-full border border-white/[0.08] bg-white/[0.05] p-1">
         {(["receivable", "payable"] as const).map((d) => (
           <label
             key={d}
-            className={`cursor-pointer rounded-lg py-2.5 text-center text-sm font-semibold transition ${
+            className={`press cursor-pointer rounded-full py-2.5 text-center text-sm font-semibold transition ${
               direction === d ? "bg-ink text-paper" : "text-muted"
             }`}
           >
@@ -96,7 +96,7 @@ export function BillForm({
               }}
               className="sr-only"
             />
-            {d === "receivable" ? "↓ Entrada" : "↑ Conta a pagar"}
+            {d === "receivable" ? "Entrada" : "Conta a pagar"}
           </label>
         ))}
       </div>
@@ -139,12 +139,7 @@ export function BillForm({
         />
       </div>
 
-      <div>
-        <label htmlFor="amount" className={labelClass}>
-          Valor <span className="font-normal text-muted">(vazio = a informar)</span>
-        </label>
-        <input id="amount" name="amount" inputMode="decimal" defaultValue={amount} placeholder="R$ 0,00" className={`${inputClass} money text-lg`} />
-      </div>
+      <AmountPad name="amount" defaultCents={bill?.amountCents} hint={isEntry ? "entra no mês escolhido abaixo" : "valor da conta"} />
 
       <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
         <div>

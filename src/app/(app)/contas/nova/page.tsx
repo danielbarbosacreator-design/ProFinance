@@ -3,7 +3,6 @@ import Link from "next/link";
 import { PageTransition } from "@/components/motion/page-transition";
 import { Suspense } from "react";
 import { BillForm } from "@/components/finance/bill-form";
-import { Card } from "@/components/ui";
 import { getCategoriesFor, getIncomeSources, loadContext } from "@/lib/finance/data";
 
 export const metadata: Metadata = { title: "Novo lançamento" };
@@ -28,7 +27,7 @@ async function NewBill({ searchParams }: { searchParams: PageProps<"/contas/nova
   const tipo = (await searchParams).tipo;
   const [expense, income, sources] = await Promise.all([getCategoriesFor("expense"), getCategoriesFor("income"), getIncomeSources(ctx.environments)]);
   return (
-    <Card className="mt-4">
+    <div className="mt-4">
       <BillForm
         householdId={ctx.household.id}
         environments={ctx.environments}
@@ -40,6 +39,6 @@ async function NewBill({ searchParams }: { searchParams: PageProps<"/contas/nova
         incomeSources={sources}
         heading
       />
-    </Card>
+    </div>
   );
 }

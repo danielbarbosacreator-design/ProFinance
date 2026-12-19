@@ -20,29 +20,41 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
   const when = receivable
     ? [bill.dueDate ? `dia ${shortDate(bill.dueDate)}` : null, bill.recurringRuleId ? "todo mês" : null].filter(Boolean).join(" · ") || "entrada"
     : bill.status === "paid"
-      ? "✓ pago"
+      ? "pago"
       : late
         ? `venceu ${shortDate(bill.dueDate!)}`
         : bill.dueDate
           ? `vence ${shortDate(bill.dueDate)}`
           : "sem data";
 
+  // cor só para a situação: vencida (vermelho), a vencer (laranja), paga (verde)
+  const tone = receivable
+    ? { icon: "bg-white/[0.08] text-ink", text: "text-muted" }
+    : bill.status === "paid"
+      ? { icon: "bg-paid-soft text-paid-ink", text: "text-paid-ink" }
+      : late
+        ? { icon: "bg-late-soft text-late-ink", text: "text-late-ink" }
+        : open
+          ? { icon: "bg-soon-soft text-soon-ink", text: "text-soon-ink" }
+          : { icon: "bg-field text-muted", text: "text-muted" };
+
   return (
-    <li className="py-3.5">
+    <li className="rounded-[20px] border border-white/[0.07] bg-white/[0.04] px-3.5 py-3">
       <div className="flex items-center gap-3">
-        <span
-          aria-hidden="true"
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm ${
-            receivable ? "bg-brand-soft text-ink" : late && open ? "bg-ink text-paper" : "bg-field text-muted"
-          }`}
-        >
-          {receivable ? "↓" : "↑"}
+        <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${tone.icon}`}>
+          {bill.status === "paid" && !receivable ? (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>
+          ) : (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+              <path d={receivable ? "M12 5v14m0 0l-6-6m6 6l6-6" : "M12 19V5m0 0l-6 6m6-6l6 6"} />
+            </svg>
+          )}
         </span>
         <div className="min-w-0 flex-1">
           <Link href={`/contas/${bill.id}`} transitionTypes={["nav-forward"]} className="line-clamp-2 break-words font-medium leading-snug">
             {bill.description}
           </Link>
-          <p className={`text-xs ${late && !receivable && open ? "font-medium text-ink" : "text-muted"}`}>
+          <p className={`mt-0.5 text-xs ${tone.text}`}>
             {when}
             {bill.installmentNumber && bill.installmentTotal ? ` · ${bill.installmentNumber}/${bill.installmentTotal}` : ""}
             {bill.status === "renegotiating" ? " · renegociar" : ""}
@@ -63,7 +75,7 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
             type="button"
             onClick={() => setPaying((v) => !v)}
             className={`press rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-              paying ? "bg-ink text-paper" : "bg-field text-ink hover:bg-line"
+              paying ? "bg-ink text-paper" : "bg-white/10 text-ink hover:bg-white/15"
             }`}
           >
             Pagar
@@ -83,7 +95,7 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
                 if (!confirm(`Remover "${bill.description}"?`)) e.preventDefault();
               }}
             >
-              <button className="w-full px-3 py-2 text-left text-coral hover:bg-field">Remover</button>
+              <button className="w-full px-3 py-2 text-left text-late-ink hover:bg-field">Remover</button>
             </form>
           </div>
         </details>

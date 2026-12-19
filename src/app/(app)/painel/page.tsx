@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { BillItem } from "@/components/finance/bill-item";
+import { BillTabs } from "@/components/finance/bill-tabs";
 import { AnimatedMoney } from "@/components/motion/animated-money";
 import { PageTransition } from "@/components/motion/page-transition";
-import { isOverdue, type Bill } from "@/lib/finance/calc";
+import { isOverdue, remainingCents, type Bill } from "@/lib/finance/calc";
 import { getBillsForMonth, getBusinessEntries, getOpenBills, loadContext, monthRange } from "@/lib/finance/data";
 import { monthSummary } from "@/lib/finance/overview";
-import { monthLabel } from "@/lib/dates";
+import { monthLabel, shortDate } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 
 export const metadata: Metadata = { title: "Início" };
@@ -26,10 +27,11 @@ export default function HomePage({ searchParams }: PageProps<"/painel">) {
 
 function HomeSkeleton() {
   return (
-    <div className="space-y-4" aria-busy="true">
-      <div className="h-6 w-40 animate-pulse rounded bg-card" />
-      <div className="h-72 animate-pulse rounded-3xl bg-card" />
-      <div className="h-64 animate-pulse rounded-3xl bg-card" />
+    <div className="space-y-5" aria-busy="true">
+      <div className="h-11 w-40 animate-pulse rounded-full bg-card" />
+      <div className="h-72 animate-pulse rounded-[28px] bg-card" />
+      <div className="h-14 animate-pulse rounded-[18px] bg-card" />
+      <div className="h-40 animate-pulse rounded-[22px] bg-card" />
     </div>
   );
 }
@@ -38,6 +40,10 @@ function shiftMonth(month: string, delta: number) {
   const [y, m] = month.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1 + delta, 1)).toISOString().slice(0, 7);
 }
+const shortMonth = (ym: string) => {
+  const l = monthLabel(`${ym}-01`);
+  return l.charAt(0).toUpperCase() + l.slice(1, 3);
+};
 
 // Vencidas primeiro, depois por data; sem data no fim
 function byUrgency(today: string) {
@@ -49,12 +55,43 @@ function byUrgency(today: string) {
   };
 }
 
-const restOf = (bills: Bill[]) => bills.reduce((t, b) => t + Math.max((b.amountCents ?? 0) - b.paidCents, 0), 0);
+const left = (b: Bill) => Math.max(remainingCents(b) ?? 0, 0);
+const sumLeft = (bills: Bill[]) => bills.reduce((t, b) => t + left(b), 0);
+
+/** Contas pendentes do mês agrupadas por semana (pelo vencimento). */
+function weeksOf(month: string, bills: Bill[], today: string) {
+  const ym = month.slice(0, 7);
+  const lastDay = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+  const ranges = [
+    [1, 7],
+    [8, 14],
+    [15, 21],
+    [22, lastDay],
+  ];
+  const weeks = ranges.map(([a, b]) => ({ label: `${a}–${b}`, from: a, to: b, cents: 0, current: false }));
+  let outside = 0;
+  for (const bill of bills) {
+    if (!bill.dueDate || bill.dueDate.slice(0, 7) !== ym) {
+      outside += left(bill);
+      continue;
+    }
+    const d = +bill.dueDate.slice(8, 10);
+    const w = weeks.find((x) => d >= x.from && d <= x.to)!;
+    w.cents += left(bill);
+  }
+  if (today.slice(0, 7) === ym) {
+    const d = +today.slice(8, 10);
+    weeks.forEach((w) => (w.current = d >= w.from && d <= w.to));
+  }
+  const max = Math.max(...weeks.map((w) => w.cents), 1);
+  return { weeks: weeks.map((w) => ({ ...w, pct: w.cents ? Math.max((w.cents / max) * 100, 3) : 0 })), outside };
+}
 
 async function Home({ searchParams }: { searchParams: PageProps<"/painel">["searchParams"] }) {
   const ctx = await loadContext(searchParams);
   const { month, today, household, user } = ctx;
   const { start, end } = monthRange(month);
+  const ym = month.slice(0, 7);
 
   const [monthBills, openBills, monthEntries] = await Promise.all([
     getBillsForMonth(month, null),
@@ -63,170 +100,266 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
   ]);
 
   const s = monthSummary(monthBills, monthEntries);
-  // em aberto até o mês exibido (inclui atrasadas de meses anteriores)
   const upToMonth = openBills.filter((b) => b.referenceMonth <= month);
   const toPay = upToMonth.filter((b) => b.direction === "payable").sort(byUrgency(today));
-  // entradas do mês: tudo que foi lançado como entrada, sem separar "recebido"
   const entries = monthBills
     .filter((b) => b.direction === "receivable" && b.status !== "canceled")
-    .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
+    .sort((a, b) => (b.amountCents ?? 0) - (a.amountCents ?? 0));
   const paid = monthBills.filter((b) => b.direction === "payable" && b.status === "paid");
   const lateCount = toPay.filter((b) => isOverdue(b, today)).length;
-  const unknownToPay = toPay.filter((b) => b.amountCents === null).length;
+  const soonCount = toPay.length - lateCount;
+  const { weeks, outside } = weeksOf(month, toPay, today);
+  const showWeeks = weeks.some((w) => w.cents > 0);
+  const hasCurrent = weeks.some((w) => w.current);
 
   const myName = household.members.find((m) => m.userId === user.id)?.name ?? "";
   const firstName = myName === "Sem nome" ? "" : myName.split(" ")[0];
-  const max = Math.max(s.inTotal, s.outTotal, 1);
   const positive = s.result >= 0;
-  const ym = month.slice(0, 7);
+  const paidPct = s.outTotal > 0 ? Math.round((s.outDone / s.outTotal) * 100) : null;
+  const R = 33;
+  const C = 2 * Math.PI * R;
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-end justify-between">
-        <div>
-          <p className="text-sm text-muted">Olá{firstName ? `, ${firstName}` : ""}</p>
-          <div className="-ml-1.5 mt-0.5 flex items-center">
-            <Link href={`/painel?mes=${shiftMonth(month, -1)}`} className="rounded-full px-1.5 text-xl text-muted hover:text-ink" aria-label="Mês anterior">
-              ‹
-            </Link>
-            <h1 className="text-xl font-semibold capitalize tracking-tight">
-              {monthLabel(month)} <span className="text-muted">{month.slice(0, 4)}</span>
-            </h1>
-            <Link href={`/painel?mes=${shiftMonth(month, 1)}`} className="rounded-full px-1.5 text-xl text-muted hover:text-ink" aria-label="Próximo mês">
-              ›
-            </Link>
-          </div>
+    <div className="space-y-6">
+      {/* Topo: quem e qual mês */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-gradient-to-br from-[#3a3a3e] to-[#1c1c1f] font-semibold">
+            {(firstName || "?").charAt(0).toUpperCase()}
+          </span>
+          <span className="text-[13px] leading-tight text-muted">
+            Finanças
+            <br />
+            do casal
+          </span>
         </div>
+        <nav aria-label="Mês" className="flex gap-1 rounded-full border border-white/[0.08] bg-white/[0.05] p-1">
+          <Link href={`/painel?mes=${shiftMonth(month, -1)}`} className="press rounded-full px-3 py-2 text-[13px] text-muted hover:text-ink">
+            {shortMonth(shiftMonth(month, -1))}
+          </Link>
+          <span aria-current="page" className="rounded-full bg-ink px-3.5 py-2 text-[13px] font-semibold text-paper">
+            {shortMonth(ym)}
+          </span>
+          <Link href={`/painel?mes=${shiftMonth(month, 1)}`} className="press rounded-full px-3 py-2 text-[13px] text-muted hover:text-ink">
+            {shortMonth(shiftMonth(month, 1))}
+          </Link>
+        </nav>
       </div>
 
-      {/* Cartão principal: quanto entra, quanto sai, o que sobra */}
-      <section className="hero-card rise rounded-3xl p-6">
-        <Flow label="Entra" arrow="↓" value={s.inTotal} note={`${entries.length} entrada(s) no mês`} color="bg-chart-in" pct={(s.inTotal / max) * 100} href="#entradas" />
-        <div className="h-6" />
-        <Flow label="Sai" arrow="↑" value={s.outTotal} note={`já pago ${formatBRL(s.outDone)}`} color="bg-chart-out" pct={(s.outTotal / max) * 100} href="#contas" />
+      <div className="rise">
+        <p className="text-[15px] text-muted">Olá{firstName ? `, ${firstName}` : ""}</p>
+        <h1 className="mt-0.5 text-[30px] font-semibold capitalize leading-tight tracking-tight">
+          {monthLabel(month)} <span className="text-muted">{month.slice(0, 4)}</span>
+        </h1>
+      </div>
 
-        <div className="mt-6 flex items-end justify-between border-t border-line pt-5">
-          <p className="text-sm text-muted">{positive ? "Sobra no mês" : "Falta no mês"}</p>
-          <AnimatedMoney cents={Math.abs(s.result)} className="money text-3xl font-semibold text-ink" />
+      {/* Cartão principal */}
+      <section className="hero-card rise rounded-[28px] p-5" style={{ "--d": "60ms" } as React.CSSProperties}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[13px] text-[#a1a1a6]">{positive ? "Sobra no mês" : "Falta no mês"}</p>
+            <AnimatedMoney cents={Math.abs(s.result)} className="money mt-1.5 block text-[34px] font-semibold leading-none sm:text-[38px]" />
+            {s.unknownOut + s.unknownIn > 0 && (
+              <p className="mt-2.5 text-xs text-muted">
+                {s.unknownOut + s.unknownIn} {s.unknownOut + s.unknownIn === 1 ? "conta sem valor fica" : "contas sem valor ficam"} de fora
+              </p>
+            )}
+          </div>
+          {paidPct !== null && (
+            <div className="relative h-[78px] w-[78px] shrink-0" role="img" aria-label={`${paidPct}% das contas do mês já pagas`}>
+              <svg width="78" height="78" viewBox="0 0 78 78" aria-hidden="true">
+                <circle cx="39" cy="39" r={R} fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="6" />
+                <circle
+                  cx="39"
+                  cy="39"
+                  r={R}
+                  fill="none"
+                  stroke="var(--color-paid)"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray={`${(C * paidPct) / 100} ${C}`}
+                  transform="rotate(-90 39 39)"
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="money text-[17px] font-semibold">{paidPct}%</span>
+                <span className="text-[10px] text-[#a1a1a6]">pago</span>
+              </div>
+            </div>
+          )}
         </div>
-        {(s.unknownOut > 0 || s.unknownIn > 0) && (
-          <p className="mt-3 text-xs text-muted">
-            Fora da conta:{" "}
-            {[s.unknownOut > 0 && `${s.unknownOut} conta(s) sem valor`, s.unknownIn > 0 && `${s.unknownIn} entrada(s) sem valor`]
-              .filter(Boolean)
-              .join(" · ")}
-            .
-          </p>
-        )}
+        <div className="mt-5 grid grid-cols-2 gap-2.5">
+          <a href="#entradas" className="press rounded-[18px] border border-white/[0.08] bg-white/[0.06] p-3.5">
+            <p className="flex items-center gap-1.5 text-xs text-[#a1a1a6]">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14m0 0l-6-6m6 6l6-6" /></svg>
+              Entra
+            </p>
+            <AnimatedMoney cents={s.inTotal} className="money mt-2 block whitespace-nowrap text-[17px] font-semibold" />
+            <p className="mt-1 text-[11px] text-muted">
+              {entries.length} {entries.length === 1 ? "entrada" : "entradas"}
+            </p>
+          </a>
+          <a href="#contas" className="press rounded-[18px] border border-white/[0.08] bg-white/[0.06] p-3.5">
+            <p className="flex items-center gap-1.5 text-xs text-[#a1a1a6]">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 19V5m0 0l-6 6m6-6l6 6" /></svg>
+              Sai
+            </p>
+            <AnimatedMoney cents={s.outTotal} className="money mt-2 block whitespace-nowrap text-[17px] font-semibold" />
+            <p className="mt-1 truncate text-[11px] text-muted">já pago {formatBRL(s.outDone)}</p>
+          </a>
+        </div>
       </section>
 
-      {/* Atalhos: entrada (dinheiro que entra) e conta a pagar (dinheiro que sai) */}
-      <div className="rise grid grid-cols-2 gap-3" style={{ "--d": "80ms" } as React.CSSProperties}>
-        <Link href={`/contas/nova?mes=${ym}&tipo=receber`} transitionTypes={["nav-forward"]} className="press rounded-2xl bg-brand px-4 py-3.5 text-center font-semibold text-on-brand hover:brightness-110">
-          ↓ Lançar entrada
+      {/* Atalhos */}
+      <div className="rise grid grid-cols-2 gap-2.5" style={{ "--d": "120ms" } as React.CSSProperties}>
+        <Link
+          href={`/contas/nova?mes=${ym}&tipo=receber`}
+          transitionTypes={["nav-forward"]}
+          className="press flex h-14 items-center justify-center gap-2 rounded-[18px] bg-ink font-semibold text-paper"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14m0 0l-6-6m6 6l6-6" /></svg>
+          Lançar entrada
         </Link>
-        <Link href={`/contas/nova?mes=${ym}&tipo=pagar`} transitionTypes={["nav-forward"]} className="press rounded-2xl border border-line bg-card px-4 py-3.5 text-center font-semibold hover:border-muted">
-          ↑ Lançar conta
+        <Link
+          href={`/contas/nova?mes=${ym}&tipo=pagar`}
+          transitionTypes={["nav-forward"]}
+          className="press flex h-14 items-center justify-center gap-2 rounded-[18px] border border-white/10 bg-white/[0.05] font-semibold"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 19V5m0 0l-6 6m6-6l6 6" /></svg>
+          Lançar conta
         </Link>
       </div>
 
-      {/* Entradas: o que entra no mês (clientes, Pro Creator…) */}
-      <section id="entradas" className="rise scroll-mt-20 rounded-3xl border border-line bg-card px-5 pt-5" style={{ "--d": "140ms" } as React.CSSProperties}>
+      {/* Entradas em cartões */}
+      <section id="entradas" className="rise scroll-mt-6" style={{ "--d": "180ms" } as React.CSSProperties}>
         <div className="flex items-baseline justify-between">
           <h2 className="text-lg font-semibold">Entradas</h2>
-          <p className="money font-semibold">{formatBRL(s.inTotal)}</p>
+          <span className="money text-sm text-[#a1a1a6]">{formatBRL(s.inTotal)}</span>
         </div>
-        {entries.length ? (
-          <ul className="stagger mt-1 divide-y divide-line">
-            {entries.map((b) => (
-              <BillItem key={b.id} bill={b} today={today} />
-            ))}
-          </ul>
-        ) : (
-          <p className="py-6 text-center text-sm text-muted">Nenhuma entrada lançada neste mês.</p>
-        )}
-        <Link href={`/contas/nova?mes=${ym}&tipo=receber`} transitionTypes={["nav-forward"]} className="-mx-5 mt-1 block border-t border-line py-3.5 text-center text-sm font-semibold text-brand hover:bg-field">
-          + Lançar entrada
-        </Link>
+        <div className="no-scrollbar -mx-4 mt-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6">
+          {entries.map((b, i) => (
+            <Link
+              key={b.id}
+              href={`/contas/${b.id}`}
+              transitionTypes={["nav-forward"]}
+              className={`press flex h-32 w-[150px] shrink-0 snap-start flex-col justify-between rounded-[22px] border p-3.5 ${
+                i === 0 ? "border-white/[0.12] bg-gradient-to-br from-[#303034] to-[#19191c]" : "border-white/[0.09] bg-white/[0.05]"
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${i === 0 ? "bg-ink text-paper" : "bg-white/[0.12]"}`}
+                >
+                  {b.description.charAt(0).toUpperCase()}
+                </span>
+                <span className="truncate text-[13px] font-medium">{b.description}</span>
+              </span>
+              <span>
+                <span className="money block text-lg font-semibold">{b.amountCents === null ? "a informar" : formatBRL(b.amountCents)}</span>
+                <span className="mt-0.5 block text-[11px] text-[#a1a1a6]">
+                  {[b.dueDate ? `dia ${shortDate(b.dueDate).slice(0, 2)}` : null, b.recurringRuleId ? "todo mês" : "neste mês"].filter(Boolean).join(" · ")}
+                </span>
+              </span>
+            </Link>
+          ))}
+          <Link
+            href={`/contas/nova?mes=${ym}&tipo=receber`}
+            transitionTypes={["nav-forward"]}
+            className="press flex h-32 w-[110px] shrink-0 snap-start flex-col items-center justify-center gap-2 rounded-[22px] border border-dashed border-white/20 text-[13px] text-[#a1a1a6]"
+          >
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.08] text-lg text-ink">+</span>
+            Nova entrada
+          </Link>
+        </div>
       </section>
 
-      {/* Contas pendentes */}
-      <section id="contas" className="rise scroll-mt-20 rounded-3xl border border-line bg-card px-5 pt-5" style={{ "--d": "200ms" } as React.CSSProperties}>
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-lg font-semibold">Contas pendentes</h2>
-          <p className="money font-semibold">{formatBRL(restOf(toPay))}</p>
-        </div>
-        <p className="mt-0.5 text-xs text-muted">
-          {toPay.length} em aberto
-          {lateCount > 0 && <span className="font-medium text-ink"> · {lateCount} vencida(s)</span>}
-          {unknownToPay > 0 && ` · ${unknownToPay} sem valor`}
-        </p>
-        {toPay.length ? (
-          <ul className="stagger mt-1 divide-y divide-line">
-            {toPay.map((b) => (
-              <BillItem key={b.id} bill={b} today={today} />
+      {/* Contas por semana */}
+      {showWeeks && (
+        <section className="rise rounded-[26px] border border-white/[0.08] bg-white/[0.04] p-5" style={{ "--d": "240ms" } as React.CSSProperties}>
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-lg font-semibold">Contas por semana</h2>
+            <span className="text-xs text-muted">pendentes</span>
+          </div>
+          <div className="mt-8 grid h-[176px] grid-cols-4 items-end">
+            {weeks.map((w) => (
+              <div key={w.label} className="relative flex flex-col items-center gap-2" title={`${w.label}: ${formatBRL(w.cents)}`}>
+                {(hasCurrent ? w.current : w.pct === 100) && w.cents > 0 && (
+                  <span className="money absolute -top-7 whitespace-nowrap rounded-full bg-ink px-2 py-0.5 text-[11px] font-semibold text-paper">
+                    {formatBRL(w.cents)}
+                  </span>
+                )}
+                <div className="flex h-[140px] w-3.5 items-end rounded-full bg-white/[0.07]" role="img" aria-label={`Dias ${w.label}: ${formatBRL(w.cents)}`}>
+                  <div className={`grow-y w-3.5 rounded-full ${w.current ? "bg-ink" : "bg-chart-out"}`} style={{ height: `${w.pct}%` }} />
+                </div>
+                <span className={`text-[11px] ${w.current ? "font-semibold text-ink" : "text-muted"}`}>{w.label}</span>
+              </div>
             ))}
-          </ul>
-        ) : (
-          <p className="py-8 text-center text-sm text-muted">Nenhuma conta em aberto.</p>
-        )}
-        <Link href={`/contas/nova?mes=${ym}&tipo=pagar`} transitionTypes={["nav-forward"]} className="-mx-5 mt-1 block border-t border-line py-3.5 text-center text-sm font-semibold text-brand hover:bg-field">
+          </div>
+          <p className="mt-3.5 text-xs text-muted">
+            {hasCurrent ? "Semana atual em branco. " : ""}Total pendente {formatBRL(sumLeft(toPay))}
+            {outside > 0 ? `, sendo ${formatBRL(outside)} sem data ou de outros meses` : ""}.
+          </p>
+        </section>
+      )}
+
+      {/* Contas */}
+      <section id="contas" className="rise scroll-mt-6" style={{ "--d": "300ms" } as React.CSSProperties}>
+        <BillTabs
+          pendingCount={toPay.length}
+          paidCount={paid.length}
+          legend={
+            <div className="flex flex-wrap gap-2">
+              {lateCount > 0 && (
+                <span className="flex items-center gap-1.5 rounded-full bg-late-soft px-2.5 py-1.5 text-xs font-medium text-late-ink">
+                  <span className="h-1.5 w-1.5 rounded-full bg-late" />
+                  {lateCount} {lateCount === 1 ? "vencida" : "vencidas"}
+                </span>
+              )}
+              {soonCount > 0 && (
+                <span className="flex items-center gap-1.5 rounded-full bg-soon-soft px-2.5 py-1.5 text-xs font-medium text-soon-ink">
+                  <span className="h-1.5 w-1.5 rounded-full bg-soon" />
+                  {soonCount} a vencer
+                </span>
+              )}
+              {paid.length > 0 && (
+                <span className="flex items-center gap-1.5 rounded-full bg-paid-soft px-2.5 py-1.5 text-xs font-medium text-paid-ink">
+                  <span className="h-1.5 w-1.5 rounded-full bg-paid" />
+                  {paid.length} {paid.length === 1 ? "paga" : "pagas"}
+                </span>
+              )}
+            </div>
+          }
+          pending={
+            toPay.length ? (
+              <ul className="stagger space-y-2">
+                {toPay.map((b) => (
+                  <BillItem key={b.id} bill={b} today={today} />
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-[20px] border border-white/[0.07] py-8 text-center text-sm text-muted">Nenhuma conta pendente.</p>
+            )
+          }
+          paid={
+            paid.length ? (
+              <ul className="stagger space-y-2">
+                {paid.map((b) => (
+                  <BillItem key={b.id} bill={b} today={today} />
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-[20px] border border-white/[0.07] py-8 text-center text-sm text-muted">Nenhuma conta paga neste mês.</p>
+            )
+          }
+        />
+        <Link
+          href={`/contas/nova?mes=${ym}&tipo=pagar`}
+          transitionTypes={["nav-forward"]}
+          className="press mt-3 flex h-12 items-center justify-center rounded-2xl border border-dashed border-white/20 text-sm font-medium text-[#a1a1a6]"
+        >
           + Adicionar conta
         </Link>
       </section>
-
-      {paid.length > 0 && (
-        <details className="rise group rounded-3xl border border-line bg-card px-5 py-4" style={{ "--d": "260ms" } as React.CSSProperties}>
-          <summary className="flex cursor-pointer list-none items-center justify-between [&::-webkit-details-marker]:hidden">
-            <span className="font-semibold">Contas pagas</span>
-            <span className="text-sm text-muted">
-              {paid.length} <span className="inline-block transition group-open:rotate-90">›</span>
-            </span>
-          </summary>
-          <ul className="reveal mt-2 divide-y divide-line">
-            {paid.map((b) => (
-              <BillItem key={b.id} bill={b} today={today} />
-            ))}
-          </ul>
-        </details>
-      )}
-
     </div>
-  );
-}
-
-function Flow({
-  label,
-  arrow,
-  value,
-  note,
-  color,
-  pct,
-  href,
-}: {
-  label: string;
-  arrow: string;
-  value: number;
-  note: string;
-  color: string;
-  pct: number;
-  href: string;
-}) {
-  return (
-    <Link href={href} className="press block">
-      <div className="flex items-end justify-between gap-3">
-        <p className="flex items-center gap-2 text-sm text-muted">
-          <span aria-hidden="true">{arrow}</span>
-          {label}
-        </p>
-        <AnimatedMoney cents={value} className="money text-[28px] font-semibold leading-none" />
-      </div>
-      <div className="mt-3 h-1.5 w-full rounded-full bg-field">
-        <div className={`grow h-full rounded-full ${color}`} style={{ width: `${value > 0 ? Math.max(pct, 2) : 0}%` }} />
-      </div>
-      <p className="money mt-1.5 text-right text-xs text-muted">
-        {note}
-      </p>
-    </Link>
   );
 }

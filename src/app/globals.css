@@ -16,6 +16,16 @@
   --color-coral-soft: rgb(255 107 90 / 0.12);
   --color-warn: #f5c451;
   --color-warn-soft: rgb(245 196 81 / 0.12);
+  /* cor só para situação da conta (sempre com texto junto) */
+  --color-paid: #3dd68c;
+  --color-paid-ink: #5fe0a3;
+  --color-paid-soft: rgb(61 214 140 / 0.13);
+  --color-late: #ff5c5c;
+  --color-late-ink: #ff7a7a;
+  --color-late-soft: rgb(255 92 92 / 0.13);
+  --color-soon: #ff9f45;
+  --color-soon-ink: #ffad66;
+  --color-soon-soft: rgb(255 159 69 / 0.13);
   /* barras: entra em branco, sai em cinza (sempre com rótulo ao lado) */
   --color-chart-in: #f5f5f5;
   --color-chart-out: #5c5c62;
@@ -111,3 +121,15 @@ details[open] > .reveal { animation: rise 0.3s ease-out both; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
   ::view-transition-old(*), ::view-transition-new(*), ::view-transition-group(*) { animation-duration: 0s !important; animation-delay: 0s !important; }
 }
+
+/* Barra rolável sem trilho visível (cartões de entradas) */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes grow-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.grow-y { transform-origin: bottom; animation: grow-y 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.25s both; }
+@media (prefers-reduced-motion: reduce) { .grow-y { animation: none; } }
+@keyframes blink { 50% { opacity: 0; } }
+.caret { animation: blink 1s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
