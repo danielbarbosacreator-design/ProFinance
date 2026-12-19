@@ -51,7 +51,7 @@ export function AppMenu({ signOut }: { signOut: () => Promise<void> }) {
   return (
     <>
       {/* Esmaecido atrás da barra: o conteúdo some antes de chegar nela */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-36 bg-gradient-to-t from-paper via-paper/90 to-transparent" />
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-44 bg-gradient-to-t from-paper from-50% to-transparent" />
 
       {/* Barra de baixo */}
       <nav
