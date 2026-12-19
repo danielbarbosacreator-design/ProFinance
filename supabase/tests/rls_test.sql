@@ -184,3 +184,24 @@ select pg_temp.expect_error($q$ select public.push_public_key() $q$, 'permission
 reset role;
 do $$ begin assert (select count(*) from public.push_subscriptions) = 1, 'FALHOU: assinatura duplicada'; end $$;
 \echo 'OK: lembretes isolados por pessoa'
+
+-- bancos: o espaço vê as contas e compras dos dois; outro espaço não vê nada; ninguém escreve direto
+reset role;
+insert into public.bank_accounts (household_id, owner_id, pluggy_account_id, item_id, institution, kind, name, balance_cents)
+select m.household_id, m.user_id, 'acc-teste-a', 'item-a', 'Banco Teste', 'bank', 'Conta', 1204
+from public.household_members m where m.user_id = '00000000-0000-0000-0000-00000000000a';
+insert into public.bank_transactions (household_id, owner_id, account_id, pluggy_tx_id, occurred_on, description, amount_cents, direction)
+select a.household_id, a.owner_id, a.id, 'tx-teste-a', current_date, 'Fruver', 4200, 'out' from public.bank_accounts a where a.pluggy_account_id = 'acc-teste-a';
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+do $$ begin assert (select count(*) from public.bank_accounts) = 1, 'FALHOU: dono não vê a conta'; end $$;
+do $$ begin assert (select count(*) from public.bank_transactions) = 1, 'FALHOU: dono não vê a compra'; end $$;
+select pg_temp.expect_error($q$ update public.bank_accounts set balance_cents = 0 $q$, 'permission denied');
+select pg_temp.expect_error($q$ select * from private.pluggy_links $q$, 'permission denied');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+do $$ begin assert (select count(*) from public.bank_accounts) = 0, 'FALHOU: outro espaço viu a conta'; end $$;
+do $$ begin assert (select count(*) from public.bank_transactions) = 0, 'FALHOU: outro espaço viu a compra'; end $$;
+reset role; set role anon;
+select pg_temp.expect_error($q$ select public.pluggy_link_status() $q$, 'permission denied');
+reset role;
+\echo 'OK: bancos isolados por espaço'
