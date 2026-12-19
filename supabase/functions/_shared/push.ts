@@ -17,12 +17,14 @@ export async function appServer(): Promise<webpush.ApplicationServer> {
     const publicKey = await webpush.exportApplicationServerKey(keys);
     const won = await sql`
       update private.push_config
-      set vapid_keys = ${JSON.stringify(fresh)}::jsonb, app_server_key = ${publicKey}
+      set vapid_keys = ${JSON.stringify(fresh)}::text::jsonb, app_server_key = ${publicKey}
       where id and vapid_keys is null
       returning id`;
     if (won.length) exported = fresh;
     else exported = (await sql`select vapid_keys from private.push_config where id`)[0].vapid_keys;
   }
+  // Aceita também o formato antigo (JSON guardado como texto).
+  if (typeof exported === "string") exported = JSON.parse(exported) as webpush.ExportedVapidKeys;
   const vapidKeys = await webpush.importVapidKeys(exported!, { extractable: false });
   server = await webpush.ApplicationServer.new({ contactInformation: "https://profinance-puce.vercel.app", vapidKeys });
   return server;
