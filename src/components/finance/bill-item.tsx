@@ -39,7 +39,7 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
           {receivable ? "↓" : "↑"}
         </span>
         <div className="min-w-0 flex-1">
-          <Link href={`/contas/${bill.id}`} className="line-clamp-2 break-words font-medium leading-snug">
+          <Link href={`/contas/${bill.id}`} transitionTypes={["nav-forward"]} className="line-clamp-2 break-words font-medium leading-snug">
             {bill.description}
           </Link>
           <p className={`text-xs ${late && !receivable ? "text-coral" : "text-muted"}`}>
@@ -62,7 +62,7 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
           <button
             type="button"
             onClick={() => setPaying((v) => !v)}
-            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+            className={`press rounded-full px-3 py-1.5 text-xs font-semibold transition ${
               paying ? "bg-ink text-paper" : "bg-field text-ink hover:bg-line"
             }`}
           >
@@ -73,8 +73,8 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
           <summary className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-full text-muted hover:bg-field [&::-webkit-details-marker]:hidden" aria-label="Mais opções">
             ⋯
           </summary>
-          <div className="absolute right-0 z-20 mt-1 w-36 overflow-hidden rounded-xl border border-line bg-card py-1 text-sm shadow-xl">
-            <Link href={`/contas/${bill.id}`} className="block px-3 py-2 hover:bg-field">
+          <div className="popover absolute right-0 z-20 mt-1 w-36 origin-top-right overflow-hidden rounded-xl border border-line bg-card py-1 text-sm shadow-xl">
+            <Link href={`/contas/${bill.id}`} transitionTypes={["nav-forward"]} className="block px-3 py-2 hover:bg-field">
               Editar
             </Link>
             <form
@@ -89,7 +89,9 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
         </details>
       </div>
       {paying && !receivable && (
-        <PayPanel billId={bill.id} remainingCents={rest} receivable={receivable} today={today} onClose={() => setPaying(false)} />
+        <div className="rise">
+          <PayPanel billId={bill.id} remainingCents={rest} receivable={receivable} today={today} onClose={() => setPaying(false)} />
+        </div>
       )}
     </li>
   );

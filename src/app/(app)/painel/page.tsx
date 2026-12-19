@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { BillItem } from "@/components/finance/bill-item";
+import { AnimatedMoney } from "@/components/motion/animated-money";
+import { PageTransition } from "@/components/motion/page-transition";
 import { isOverdue, type Bill } from "@/lib/finance/calc";
 import { getBillsForMonth, getBusinessEntries, getOpenBills, loadContext, monthRange } from "@/lib/finance/data";
 import { monthSummary } from "@/lib/finance/overview";
@@ -12,11 +14,13 @@ export const metadata: Metadata = { title: "Início" };
 
 export default function HomePage({ searchParams }: PageProps<"/painel">) {
   return (
-    <div className="mx-auto max-w-xl">
-      <Suspense fallback={<HomeSkeleton />}>
-        <Home searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <PageTransition>
+      <div className="mx-auto max-w-xl">
+        <Suspense fallback={<HomeSkeleton />}>
+          <Home searchParams={searchParams} />
+        </Suspense>
+      </div>
+    </PageTransition>
   );
 }
 
@@ -96,14 +100,14 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
       </div>
 
       {/* Cartão principal: quanto entra, quanto sai, o que sobra */}
-      <section className="hero-card rounded-3xl p-6">
+      <section className="hero-card rise rounded-3xl p-6">
         <Flow label="Entra" arrow="↓" value={s.inTotal} note={`${entries.length} entrada(s) no mês`} color="bg-chart-in" pct={(s.inTotal / max) * 100} href="#entradas" />
         <div className="h-6" />
         <Flow label="Sai" arrow="↑" value={s.outTotal} note={`já pago ${formatBRL(s.outDone)}`} color="bg-chart-out" pct={(s.outTotal / max) * 100} href="#contas" />
 
         <div className="mt-6 flex items-end justify-between border-t border-line pt-5">
           <p className="text-sm text-muted">{positive ? "Sobra no mês" : "Falta no mês"}</p>
-          <p className={`money text-3xl font-semibold ${positive ? "text-brand" : "text-coral"}`}>{formatBRL(Math.abs(s.result))}</p>
+          <AnimatedMoney cents={Math.abs(s.result)} className={`money text-3xl font-semibold ${positive ? "text-brand" : "text-coral"}`} />
         </div>
         {(s.unknownOut > 0 || s.unknownIn > 0) && (
           <p className="mt-3 text-xs text-muted">
@@ -117,23 +121,23 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
       </section>
 
       {/* Atalhos: entrada (dinheiro que entra) e conta a pagar (dinheiro que sai) */}
-      <div className="grid grid-cols-2 gap-3">
-        <Link href={`/contas/nova?mes=${ym}&tipo=receber`} className="rounded-2xl bg-brand px-4 py-3.5 text-center font-semibold text-on-brand hover:brightness-110">
+      <div className="rise grid grid-cols-2 gap-3" style={{ "--d": "80ms" } as React.CSSProperties}>
+        <Link href={`/contas/nova?mes=${ym}&tipo=receber`} transitionTypes={["nav-forward"]} className="press rounded-2xl bg-brand px-4 py-3.5 text-center font-semibold text-on-brand hover:brightness-110">
           ↓ Lançar entrada
         </Link>
-        <Link href={`/contas/nova?mes=${ym}&tipo=pagar`} className="rounded-2xl border border-line bg-card px-4 py-3.5 text-center font-semibold hover:border-muted">
+        <Link href={`/contas/nova?mes=${ym}&tipo=pagar`} transitionTypes={["nav-forward"]} className="press rounded-2xl border border-line bg-card px-4 py-3.5 text-center font-semibold hover:border-muted">
           ↑ Lançar conta
         </Link>
       </div>
 
       {/* Entradas: o que entra no mês (clientes, Pro Creator…) */}
-      <section id="entradas" className="scroll-mt-20 rounded-3xl border border-line bg-card px-5 pt-5">
+      <section id="entradas" className="rise scroll-mt-20 rounded-3xl border border-line bg-card px-5 pt-5" style={{ "--d": "140ms" } as React.CSSProperties}>
         <div className="flex items-baseline justify-between">
           <h2 className="text-lg font-semibold">Entradas</h2>
           <p className="money font-semibold text-brand">{formatBRL(s.inTotal)}</p>
         </div>
         {entries.length ? (
-          <ul className="mt-1 divide-y divide-line">
+          <ul className="stagger mt-1 divide-y divide-line">
             {entries.map((b) => (
               <BillItem key={b.id} bill={b} today={today} />
             ))}
@@ -141,13 +145,13 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
         ) : (
           <p className="py-6 text-center text-sm text-muted">Nenhuma entrada lançada neste mês.</p>
         )}
-        <Link href={`/contas/nova?mes=${ym}&tipo=receber`} className="-mx-5 mt-1 block border-t border-line py-3.5 text-center text-sm font-semibold text-brand hover:bg-field">
+        <Link href={`/contas/nova?mes=${ym}&tipo=receber`} transitionTypes={["nav-forward"]} className="-mx-5 mt-1 block border-t border-line py-3.5 text-center text-sm font-semibold text-brand hover:bg-field">
           + Lançar entrada
         </Link>
       </section>
 
       {/* Contas pendentes */}
-      <section id="contas" className="scroll-mt-20 rounded-3xl border border-line bg-card px-5 pt-5">
+      <section id="contas" className="rise scroll-mt-20 rounded-3xl border border-line bg-card px-5 pt-5" style={{ "--d": "200ms" } as React.CSSProperties}>
         <div className="flex items-baseline justify-between">
           <h2 className="text-lg font-semibold">Contas pendentes</h2>
           <p className="money font-semibold">{formatBRL(restOf(toPay))}</p>
@@ -158,7 +162,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
           {unknownToPay > 0 && ` · ${unknownToPay} sem valor`}
         </p>
         {toPay.length ? (
-          <ul className="mt-1 divide-y divide-line">
+          <ul className="stagger mt-1 divide-y divide-line">
             {toPay.map((b) => (
               <BillItem key={b.id} bill={b} today={today} />
             ))}
@@ -166,20 +170,20 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
         ) : (
           <p className="py-8 text-center text-sm text-muted">Nenhuma conta em aberto.</p>
         )}
-        <Link href={`/contas/nova?mes=${ym}&tipo=pagar`} className="-mx-5 mt-1 block border-t border-line py-3.5 text-center text-sm font-semibold text-brand hover:bg-field">
+        <Link href={`/contas/nova?mes=${ym}&tipo=pagar`} transitionTypes={["nav-forward"]} className="-mx-5 mt-1 block border-t border-line py-3.5 text-center text-sm font-semibold text-brand hover:bg-field">
           + Adicionar conta
         </Link>
       </section>
 
       {paid.length > 0 && (
-        <details className="group rounded-3xl border border-line bg-card px-5 py-4">
+        <details className="rise group rounded-3xl border border-line bg-card px-5 py-4" style={{ "--d": "260ms" } as React.CSSProperties}>
           <summary className="flex cursor-pointer list-none items-center justify-between [&::-webkit-details-marker]:hidden">
             <span className="font-semibold">Contas pagas</span>
             <span className="text-sm text-muted">
               {paid.length} <span className="inline-block transition group-open:rotate-90">›</span>
             </span>
           </summary>
-          <ul className="mt-2 divide-y divide-line">
+          <ul className="reveal mt-2 divide-y divide-line">
             {paid.map((b) => (
               <BillItem key={b.id} bill={b} today={today} />
             ))}
@@ -209,16 +213,16 @@ function Flow({
   href: string;
 }) {
   return (
-    <Link href={href} className="block">
+    <Link href={href} className="press block">
       <div className="flex items-end justify-between gap-3">
         <p className="flex items-center gap-2 text-sm text-muted">
           <span aria-hidden="true">{arrow}</span>
           {label}
         </p>
-        <p className="money text-[28px] font-semibold leading-none">{formatBRL(value)}</p>
+        <AnimatedMoney cents={value} className="money text-[28px] font-semibold leading-none" />
       </div>
       <div className="mt-3 h-1.5 w-full rounded-full bg-field">
-        <div className={`h-full rounded-full ${color}`} style={{ width: `${value > 0 ? Math.max(pct, 2) : 0}%` }} />
+        <div className={`grow h-full rounded-full ${color}`} style={{ width: `${value > 0 ? Math.max(pct, 2) : 0}%` }} />
       </div>
       <p className="money mt-1.5 text-right text-xs text-muted">
         {note}

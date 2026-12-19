@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PageTransition } from "@/components/motion/page-transition";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
 import { getHousehold, getMyIncome, requireUser } from "@/lib/data";
@@ -14,12 +15,14 @@ export const metadata: Metadata = { title: "Ajustes" };
 
 export default function SettingsPage() {
   return (
-    <div className="mx-auto max-w-xl">
-      <h1 className="text-2xl font-semibold tracking-tight">Ajustes</h1>
-      <Suspense fallback={<div className="mt-6 h-80 animate-pulse rounded-2xl bg-line/50" />}>
-        <Settings />
-      </Suspense>
-    </div>
+    <PageTransition>
+      <div className="mx-auto max-w-xl">
+        <h1 className="text-2xl font-semibold tracking-tight">Ajustes</h1>
+        <Suspense fallback={<div className="mt-6 h-80 animate-pulse rounded-2xl bg-line/50" />}>
+          <Settings />
+        </Suspense>
+      </div>
+    </PageTransition>
   );
 }
 

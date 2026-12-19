@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PageTransition } from "@/components/motion/page-transition";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BillForm } from "@/components/finance/bill-form";
@@ -17,14 +18,16 @@ export const metadata: Metadata = { title: "Conta" };
 
 export default function BillPage({ params }: PageProps<"/contas/[id]">) {
   return (
-    <div className="mx-auto max-w-xl">
-      <Link href="/painel" className="text-sm font-medium text-brand">
-        ← Início
-      </Link>
-      <Suspense fallback={<div className="mt-5 h-96 animate-pulse rounded-2xl bg-line/50" />}>
-        <BillDetail params={params} />
-      </Suspense>
-    </div>
+    <PageTransition>
+      <div className="mx-auto max-w-xl">
+        <Link href="/painel" transitionTypes={["nav-back"]} className="text-sm font-medium text-brand">
+          ← Início
+        </Link>
+        <Suspense fallback={<div className="mt-5 h-96 animate-pulse rounded-2xl bg-line/50" />}>
+          <BillDetail params={params} />
+        </Suspense>
+      </div>
+    </PageTransition>
   );
 }
 
