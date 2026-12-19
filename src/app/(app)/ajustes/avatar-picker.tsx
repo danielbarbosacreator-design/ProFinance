@@ -58,7 +58,7 @@ export function AvatarPicker({ url, name }: { url: string | null; name: string }
 
   return (
     <div className="flex items-center gap-4">
-      <button type="button" onClick={() => input.current?.click()} className="press relative shrink-0 rounded-full" aria-label="Trocar foto">
+      <button type="button" onClick={() => input.current?.click()} className="press relative shrink-0 rounded-[20px]" aria-label="Trocar foto">
         <Avatar url={url} size={72} className={pending ? "opacity-50" : ""} />
         <span className="absolute -bottom-0.5 -right-0.5 flex h-7 w-7 items-center justify-center rounded-full border-2 border-card bg-ink text-paper">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

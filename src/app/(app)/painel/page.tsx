@@ -125,7 +125,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
     <div className="space-y-6">
       {/* Topo: quem e qual mês */}
       <div className="flex items-center justify-between gap-3">
-        <Link href="/ajustes" transitionTypes={["nav-forward"]} aria-label="Ajustes e foto" className="press rounded-full">
+        <Link href="/ajustes" transitionTypes={["nav-forward"]} aria-label="Ajustes e foto" className="press rounded-[12px]">
           <Avatar url={me?.avatarUrl ?? null} size={44} />
         </Link>
         <nav aria-label="Mês" className="flex gap-1 rounded-full border border-white/[0.08] bg-white/[0.05] p-1">

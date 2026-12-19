@@ -1,12 +1,20 @@
 import { LogoMark } from "@/components/logo";
 
-/** Foto da pessoa; sem foto, mostra o símbolo do app. */
+/** Foto da pessoa em quadrado de cantos arredondados (como o ícone do app); sem foto, o símbolo do app. */
 export function Avatar({ url, size = 44, className = "" }: { url: string | null; size?: number; className?: string }) {
+  const radius = Math.round(size * 0.28);
   return url ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={url} alt="" width={size} height={size} className={`rounded-full border border-white/15 object-cover ${className}`} style={{ width: size, height: size }} />
+    <img
+      src={url}
+      alt=""
+      width={size}
+      height={size}
+      className={`border border-white/15 object-cover ${className}`}
+      style={{ width: size, height: size, borderRadius: radius }}
+    />
   ) : (
-    <span className={`inline-flex overflow-hidden rounded-full ${className}`} style={{ width: size, height: size }}>
+    <span className={`inline-flex overflow-hidden ${className}`} style={{ width: size, height: size, borderRadius: radius }}>
       <LogoMark className="h-full w-full" />
     </span>
   );
