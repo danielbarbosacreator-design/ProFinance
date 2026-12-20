@@ -12,6 +12,7 @@ import {
   remainingCents,
 } from "@/lib/finance/calc";
 import { bankColor, billBank } from "@/lib/finance/bank-colors";
+import { cardTheme } from "@/lib/finance/banks";
 import { formatBRL } from "@/lib/money";
 import { shortDate } from "@/lib/dates";
 import { PayPanel } from "./pay-form";
@@ -100,7 +101,9 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
           ? { icon: "bg-soon-soft text-soon-ink", text: "text-soon-ink" }
           : { icon: "bg-field text-muted", text: "text-muted" };
 
-  const bankDot = isCardBill(bill) ? bankColor(billBank(bill)) : null;
+  // fatura de cartão: o círculo é a cor do banco (a situação fica no texto "venceu/vence")
+  const bankHex = isCardBill(bill) ? bankColor(billBank(bill)) : null;
+  const bankTheme = bankHex ? cardTheme(bankHex) : null;
 
   return (
     <li
@@ -109,14 +112,9 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
       <div className="flex items-center gap-3">
         <span
           aria-hidden="true"
-          className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${tone.icon}`}
+          className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${bankTheme ? "" : tone.icon}`}
+          style={bankTheme ? { background: bankTheme.background, color: bankTheme.ink } : undefined}
         >
-          {bankDot && (
-            <span
-              className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full ring-2 ring-paper"
-              style={{ background: bankDot }}
-            />
-          )}
           {bill.status === "paid" && !receivable ? (
             <svg
               width="16"
