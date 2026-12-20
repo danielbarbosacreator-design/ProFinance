@@ -263,7 +263,8 @@ async function Home({
                 se todas as entradas do mês caírem
               </p>
             )}
-            {room && (room.leftCents > 0 || s.inTotal > s.inDone) && (
+            {/* Só a boa notícia do dia a dia; o "faltam" fica com o "Faltam pagar" das semanas (um número só). */}
+            {room && room.leftCents > 0 && (
               <p className="mt-2.5 text-xs text-soft">
                 {room.leftCents > 0 ? (
                   <>
