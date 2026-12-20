@@ -27,6 +27,8 @@ import {
 import { dailyRoom, monthSummary } from "@/lib/finance/overview";
 import { monthLabel, shortDate } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
+import { awaitingCardBills, type AwaitingBill } from "@/lib/finance/awaiting";
+import { getBankAccounts } from "@/lib/finance/bank-data";
 
 export const metadata: Metadata = { title: "Início" };
 
@@ -128,15 +130,20 @@ async function Home({
   const { start, end } = monthRange(month);
   const ym = month.slice(0, 7);
 
-  const [monthBills, openBills, monthEntries, seenInBank] = await Promise.all([
-    getBillsForMonth(month, null),
-    getOpenBills(null),
-    getBusinessEntries(start, end),
-    getPaymentSuggestions(
-      today,
-      household.members.map((m) => m.name),
-    ).catch(() => []),
-  ]);
+  const [monthBills, openBills, monthEntries, seenInBank, accounts] =
+    await Promise.all([
+      getBillsForMonth(month, null),
+      getOpenBills(null),
+      getBusinessEntries(start, end),
+      getPaymentSuggestions(
+        today,
+        household.members.map((m) => m.name),
+      ).catch(() => []),
+      getBankAccounts().catch(() => []),
+    ]);
+  // Cartões sem fatura neste mês: "aguardando fatura", sem valor e fora do total.
+  const awaiting = awaitingCardBills(accounts, monthBills, month, today);
+  const awaitingLast = awaiting.reduce((t, a) => t + (a.lastCents ?? 0), 0);
 
   const s = monthSummary(monthBills, monthEntries);
   const upToMonth = openBills.filter((b) => b.referenceMonth <= month);
@@ -271,6 +278,25 @@ async function Home({
                     para as contas do mês
                   </>
                 )}
+              </p>
+            )}
+            {awaiting.length > 0 && (
+              <p className="mt-2.5 text-xs text-soon-ink">
+                {awaiting.length === 1
+                  ? `Falta a fatura do ${awaiting[0].bank}`
+                  : `Faltam as faturas de ${awaiting
+                      .map((a) => a.bank)
+                      .join(", ")
+                      .replace(/, ([^,]*)$/, " e $1")}`}
+                , que não {awaiting.length === 1 ? "está" : "estão"} no total
+                {awaitingLast > 0 && (
+                  <>
+                    {" "}
+                    (últimas:{" "}
+                    <span className="money">{formatBRL(awaitingLast)}</span>)
+                  </>
+                )}
+                .
               </p>
             )}
             {s.unknownOut + s.unknownIn > 0 && (
@@ -668,10 +694,14 @@ async function Home({
             </div>
           }
           pending={
-            toPay.length || nextCards.length || paid.some(isCardBill) ? (
+            toPay.length ||
+            nextCards.length ||
+            awaiting.length ||
+            paid.some(isCardBill) ? (
               <GroupedBills
                 bills={toPay}
                 today={today}
+                awaiting={awaiting}
                 pinnedPaid={paid.filter(isCardBill)}
                 next={{ ym: nextYm, bills: nextCards }}
               />
@@ -708,19 +738,24 @@ function GroupedBills({
   bills,
   today,
   pinnedPaid = [],
+  awaiting = [],
   next,
 }: {
   bills: Bill[];
   today: string;
   /** Faturas de cartão já pagas no mês: ficam fixadas junto das outras (não contam como pendentes). */
   pinnedPaid?: Bill[];
+  /** Cartões sem fatura neste mês: "aguardando fatura" (sem valor, fora do total). */
+  awaiting?: AwaitingBill[];
   /** Faturas de cartão do mês seguinte (só prévia: não entram no total deste mês). */
   next?: { ym: string; bills: Bill[] };
 }) {
   const cards = [...bills.filter(isCardBill), ...pinnedPaid];
   const rest = bills.filter((b) => !isCardBill(b));
   const ahead = next?.bills ?? [];
-  const both = (cards.length > 0 || ahead.length > 0) && rest.length > 0;
+  const both =
+    (cards.length > 0 || ahead.length > 0 || awaiting.length > 0) &&
+    rest.length > 0;
   const head = (t: string) => (
     <li className="px-1 pt-1 text-[12px] font-semibold uppercase tracking-wider text-muted">
       {t}
@@ -730,7 +765,51 @@ function GroupedBills({
     <ul className="stagger space-y-2">
       {both &&
         head(cards.length === 1 ? "Fatura de cartão" : "Faturas de cartão")}
-      {cards.map((b) => (
+      {bills.filter(isCardBill).map((b) => (
+        <BillItem key={b.id} bill={b} today={today} />
+      ))}
+      {awaiting.map((a) => (
+        <li key={a.cardId}>
+          <Link
+            href={`/cartoes/${a.cardId}/atualizar`}
+            className="press flex items-center gap-3.5 rounded-[22px] border border-dashed border-veil/[0.14] px-4 py-3.5"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-veil/[0.06] text-muted">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="5.5" width="18" height="13" rx="2.5" />
+                <path d="M3 10h18M7 15h3" />
+              </svg>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[16px] font-medium">
+                {a.bank}
+              </span>
+              <span className="block text-sm text-soon-ink">
+                aguardando fatura
+                {a.dueDate ? ` · vence ${shortDate(a.dueDate)}` : ""}
+              </span>
+            </span>
+            {a.lastCents !== null && (
+              <span className="shrink-0 text-right text-xs text-muted">
+                última
+                <span className="money block text-[15px] font-semibold text-soft">
+                  {formatBRL(a.lastCents)}
+                </span>
+              </span>
+            )}
+          </Link>
+        </li>
+      ))}
+      {pinnedPaid.map((b) => (
         <BillItem key={b.id} bill={b} today={today} />
       ))}
       {next && ahead.length > 0 && (
