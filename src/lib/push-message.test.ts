@@ -52,12 +52,19 @@ describe("mensagem do lembrete diário", () => {
 });
 
 describe("lembrete de cartão que fechou", () => {
-  it("só cartão: título próprio e abre a aba Cartões", () => {
-    expect(message([], "2026-12-11", "2026-12-12", false, ["Nubank"])).toEqual({
+  const nu = { id: "c1", name: "Nubank" };
+  const si = { id: "c2", name: "Sicredi" };
+  it("só um cartão: abre direto a fatura dele", () => {
+    expect(message([], "2026-12-11", "2026-12-12", false, [nu])).toEqual({
       title: "Fatura do Nubank fechou",
       body: "Nubank fechou: mande o print ou o PDF da fatura.",
-      url: "/cartoes",
+      url: "/cartoes/c1/atualizar",
     });
+  });
+  it("vários cartões: abre o envio de vários prints", () => {
+    const r = message([], "2026-12-11", "2026-12-12", false, [nu, si]);
+    expect(r?.title).toBe("Faturas fecharam");
+    expect(r?.url).toBe("/cartoes/print");
   });
   it("junto com contas do dia: vira uma linha a mais", () => {
     const r = message(
@@ -65,7 +72,7 @@ describe("lembrete de cartão que fechou", () => {
       "2026-12-11",
       "2026-12-12",
       false,
-      ["Nubank", "Sicredi"],
+      [nu, si],
     );
     expect(r?.title).toBe("Vence hoje: Luz");
     expect(r?.body).toContain("Nubank e Sicredi fecharam");

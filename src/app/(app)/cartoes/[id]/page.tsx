@@ -9,6 +9,7 @@ import { getHousehold, requireUser } from "@/lib/data";
 import { shortDate, todayISO } from "@/lib/dates";
 import { getBankAccount } from "@/lib/finance/bank-data";
 import {
+  ageText,
   billUpdateDue,
   cardCycle,
   cardTheme,
@@ -150,7 +151,16 @@ async function Detail({
         className="rise mt-4"
         style={{ "--d": "30ms" } as React.CSSProperties}
       >
-        <CardFace card={card} owner={owner} large />
+        <CardFace
+          card={card}
+          owner={owner}
+          large
+          limitAge={
+            card.availableLimitCents === null
+              ? null
+              : ageText(card.limitAt, today)
+          }
+        />
       </div>
 
       <div className="mt-4 grid grid-cols-3 gap-2">

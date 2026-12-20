@@ -52,7 +52,8 @@ describe("nextDue", () => {
 
 describe("readScreen (print da tela do app, textos fictícios)", () => {
   it("cartão: fatura, fecha, vence, limite livre e total", () => {
-    const text = "Cartão de crédito\nFatura atual\nR$ 774,51\nFecha em 10 JAN\nVence em 17 JAN\nLimite disponível de R$ 198,90\nLimite total R$ 1.300,00";
+    const text =
+      "Cartão de crédito\nFatura atual\nR$ 774,51\nFecha em 10 JAN\nVence em 17 JAN\nLimite disponível de R$ 198,90\nLimite total R$ 1.300,00";
     expect(readScreen(text, today)).toMatchObject({
       kind: "credit",
       bank: null,
@@ -64,10 +65,23 @@ describe("readScreen (print da tela do app, textos fictícios)", () => {
     });
   });
   it("conta: banco e saldo", () => {
-    const r = readScreen("Sicredi\nConta corrente\nSaldo disponível\nR$ 217,42", today);
-    expect(r).toMatchObject({ kind: "bank", bank: "Sicredi", balanceCents: 21742, amountCents: null });
+    const r = readScreen(
+      "Sicredi\nConta corrente\nSaldo disponível\nR$ 217,42",
+      today,
+    );
+    expect(r).toMatchObject({
+      kind: "bank",
+      bank: "Sicredi",
+      balanceCents: 21742,
+      amountCents: null,
+    });
   });
   it("texto sem nada útil: tudo vazio", () => {
-    expect(readScreen("Olá\nBem-vindo", today)).toMatchObject({ kind: null, bank: null, amountCents: null, balanceCents: null });
+    expect(readScreen("Olá\nBem-vindo", today)).toMatchObject({
+      kind: null,
+      bank: null,
+      amountCents: null,
+      balanceCents: null,
+    });
   });
 });

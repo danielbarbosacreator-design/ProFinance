@@ -19,6 +19,7 @@ export type WalletItem =
       id: string;
       card: CardView;
       owner: string | null;
+      limitAge: string | null;
       closesOn: string | null;
       dueOn: string | null;
       updateDue: boolean;
@@ -33,6 +34,7 @@ export type WalletItem =
       brandColor: string | null;
       owner: string | null;
       balanceCents: number | null;
+      balanceAge: string | null;
       updated: string;
     };
 
@@ -92,7 +94,7 @@ function AccountFace({
       </div>
       <div className="absolute inset-x-[18px] bottom-[18px]">
         <p className="text-xs" style={{ color: soft }}>
-          Saldo
+          Saldo{item.balanceAge ? ` · ${item.balanceAge}` : ""}
         </p>
         <p className="money text-[26px] font-semibold leading-tight">
           {item.balanceCents === null ? "—" : formatBRL(item.balanceCents)}
@@ -132,7 +134,11 @@ export function Wallet({ items }: { items: WalletItem[] }) {
               style={{ top: idx * PEEK, zIndex: idx }}
             >
               {item.kind === "credit" ? (
-                <CardFace card={item.card} owner={item.owner} />
+                <CardFace
+                  card={item.card}
+                  owner={item.owner}
+                  limitAge={item.limitAge}
+                />
               ) : (
                 <AccountFace item={item} />
               )}

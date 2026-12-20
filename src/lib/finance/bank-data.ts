@@ -8,7 +8,7 @@ type Row = Record<string, unknown>;
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 const ACC_COLS =
-  "id, owner_id, institution, kind, name, number, balance_cents, credit_limit_cents, available_limit_cents, bill_cents, bill_due_date, data_at, brand_color, card_brand, close_day, due_day, environment_id, updated_at";
+  "id, owner_id, institution, kind, name, number, balance_cents, credit_limit_cents, available_limit_cents, bill_cents, bill_due_date, data_at, brand_color, card_brand, close_day, due_day, environment_id, limit_at, updated_at";
 const TX_COLS =
   "id, account_id, owner_id, occurred_on, description, amount_cents, direction";
 
@@ -31,6 +31,7 @@ function toAccount(r: Row): BankAccount {
     closeDay: num(r.close_day),
     dueDay: num(r.due_day),
     environmentId: (r.environment_id as string | null) ?? null,
+    limitAt: (r.limit_at as string | null) ?? null,
     updatedAt: String(r.updated_at),
   };
 }

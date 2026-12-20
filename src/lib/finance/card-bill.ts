@@ -162,7 +162,11 @@ export type ScreenRead = CardBillRead & {
   balanceCents: number | null;
 };
 
-function labeled(lines: string[], norm: string[], test: (l: string) => boolean): number | null {
+function labeled(
+  lines: string[],
+  norm: string[],
+  test: (l: string) => boolean,
+): number | null {
   const i = norm.findIndex(test);
   return i >= 0 ? amountNear(lines, norm, i) : null;
 }
@@ -173,24 +177,44 @@ function labeled(lines: string[], norm: string[], test: (l: string) => boolean):
  */
 export function readScreen(text: string, today: string): ScreenRead {
   const bill = readCardBill(text, today);
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
   const norm = lines.map(normalize);
   const all = ` ${norm.join(" ")} `;
 
   const credit = /fatura|limite|cartao de credito|credito/.test(all);
   const account = /saldo|conta corrente|na conta|em conta/.test(all);
-  const kind = credit && !(/saldo/.test(all) && !/fatura/.test(all)) ? "credit" : account ? "bank" : null;
+  const kind =
+    credit && !(/saldo/.test(all) && !/fatura/.test(all))
+      ? "credit"
+      : account
+        ? "bank"
+        : null;
 
   const bank = BANKS.find((b) => all.includes(` ${normalize(b)} `)) ?? null;
 
-  const limitCents = labeled(lines, norm, (l) => /limite (total|de credito|do cartao)/.test(l) && !/disponivel/.test(l));
+  const limitCents = labeled(
+    lines,
+    norm,
+    (l) =>
+      /limite (total|de credito|do cartao)/.test(l) && !/disponivel/.test(l),
+  );
   let closeDate: string | null = null;
   for (let i = 0; i < norm.length && !closeDate; i++) {
-    if (/fecha/.test(norm[i])) closeDate = dateIn(lines[i], today) ?? (lines[i + 1] ? dateIn(lines[i + 1], today) : null);
+    if (/fecha/.test(norm[i]))
+      closeDate =
+        dateIn(lines[i], today) ??
+        (lines[i + 1] ? dateIn(lines[i + 1], today) : null);
   }
   const balanceCents =
-    labeled(lines, norm, (l) => /saldo (disponivel|em conta|atual|final|total)/.test(l)) ??
-    (kind === "bank" ? labeled(lines, norm, (l) => /^saldo\b/.test(l) && !/anterior/.test(l)) : null);
+    labeled(lines, norm, (l) =>
+      /saldo (disponivel|em conta|atual|final|total)/.test(l),
+    ) ??
+    (kind === "bank"
+      ? labeled(lines, norm, (l) => /^saldo\b/.test(l) && !/anterior/.test(l))
+      : null);
 
   return { ...bill, kind, bank, limitCents, closeDate, balanceCents };
 }

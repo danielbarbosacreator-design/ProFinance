@@ -11,9 +11,11 @@ import { getBankAccounts } from "@/lib/finance/bank-data";
 import {
   bankSummary,
   bestCardToday,
+  ageText,
   billUpdateDue,
   cardCycle,
   cardTheme,
+  limitFresh,
 } from "@/lib/finance/banks";
 import { formatBRL } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
@@ -69,7 +71,25 @@ async function Cards({
   const totalLimit = s.cards.reduce((t, c) => t + (c.creditLimitCents ?? 0), 0);
   const lowLimit =
     s.hasLimit && totalLimit > 0 && s.freeLimitCents < totalLimit * 0.2;
-  const best = bestCardToday(s.cards, today);
+  // Só sugere onde comprar com limite recente (limite muda a cada compra).
+  const best = bestCardToday(
+    s.cards.filter((c) => limitFresh(c, today)),
+    today,
+  );
+  const oldest = (xs: (string | null)[]) =>
+    xs.filter((x): x is string => !!x).sort()[0] ?? null;
+  const limitAge = ageText(
+    oldest(
+      s.cards
+        .filter((c) => c.availableLimitCents !== null)
+        .map((c) => c.limitAt),
+    ),
+    today,
+  );
+  const cashAge = ageText(
+    oldest(s.banks.filter((b) => b.balanceCents !== null).map((b) => b.dataAt)),
+    today,
+  );
   const toUpdate = s.cards.filter(
     (c) => c.billCents !== null && billUpdateDue(c, today).due,
   );
@@ -105,6 +125,8 @@ async function Cards({
         id: c.id,
         card: c,
         owner: showOwner ? who(c.ownerId) : null,
+        limitAge:
+          c.availableLimitCents === null ? null : ageText(c.limitAt, today),
         closesOn: cycle?.closesOn ?? null,
         dueOn: cycle?.dueOn ?? null,
         updateDue: c.billCents !== null && upd.due,
@@ -120,6 +142,7 @@ async function Cards({
       brandColor: b.brandColor,
       owner: showOwner ? who(b.ownerId) : null,
       balanceCents: b.balanceCents,
+      balanceAge: ageText(b.dataAt, today),
       updated: updatedLabel(b.dataAt, today),
     })),
   ];
@@ -180,6 +203,9 @@ async function Cards({
                   —
                 </p>
               )}
+              {cashAge && (
+                <p className="mt-1.5 text-[11px] text-soon-ink">{cashAge}</p>
+              )}
             </div>
             <div className="rounded-[20px] border border-veil/[0.07] bg-veil/[0.05] p-3.5">
               <p className="text-xs text-soft">Limite livre</p>
@@ -192,6 +218,9 @@ async function Cards({
                 <p className="mt-1.5 text-[22px] font-semibold leading-none text-muted">
                   —
                 </p>
+              )}
+              {limitAge && (
+                <p className="mt-1.5 text-[11px] text-soon-ink">{limitAge}</p>
               )}
             </div>
           </div>

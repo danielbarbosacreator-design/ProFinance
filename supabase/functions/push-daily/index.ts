@@ -47,8 +47,8 @@ Deno.serve(async (req) => {
     order by b.due_date, b.description`;
 
   // Fechou ontem (dia limitado ao fim do mês) e a última atualização é de antes do fechamento.
-  const cards = await sql<{ household_id: string; institution: string }[]>`
-    select a.household_id, a.institution
+  const cards = await sql<{ household_id: string; id: string; institution: string }[]>`
+    select a.household_id, a.id, a.institution
     from public.bank_accounts a
     where a.household_id in ${sql(households)}
       and a.kind = 'credit' and a.close_day is not null
@@ -59,11 +59,9 @@ Deno.serve(async (req) => {
 
   const result = { today, households: 0, sent: 0, gone: 0, failed: 0 };
   for (const hh of households) {
-    const closed = [
-      ...new Set(
-        cards.filter((c) => c.household_id === hh).map((c) => c.institution),
-      ),
-    ];
+    const closed = cards
+      .filter((c) => c.household_id === hh)
+      .map((c) => ({ id: c.id, name: c.institution }));
     const msg = message(
       bills.filter((b) => b.household_id === hh),
       today,

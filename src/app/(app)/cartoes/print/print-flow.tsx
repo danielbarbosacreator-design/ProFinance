@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { BankPicker } from "@/components/finance/bank-picker";
 import {
@@ -10,6 +11,7 @@ import {
 } from "@/components/ui";
 import { sameBank } from "@/lib/finance/bank-colors";
 import { readScreen } from "@/lib/finance/card-bill";
+import { mergeReads, type PrintRead } from "@/lib/finance/print-merge";
 import { readImageText } from "@/lib/import/ocr";
 import { PdfPasswordError, readPdfText } from "@/lib/import/pdf";
 import { centsToInput } from "@/lib/money";
@@ -25,6 +27,7 @@ type Existing = {
 /**
  * Cadastrar ou atualizar pelo print: a pessoa manda o print da tela do cartão ou da conta (ou o PDF),
  * o app lê no celular, mostra o que achou para conferir e salva. Sem print, a mesma tela vazia.
+ * Vários prints de uma vez: lê todos, confere um por um e mostra no fim o que foi salvo.
  */
 export function PrintFlow({
   today,
@@ -43,12 +46,21 @@ export function PrintFlow({
   startManual: boolean;
   startKind: "credit" | "bank";
 }) {
-  const [state, action] = useActionState<FormState, FormData>(
-    saveFromPrint,
-    {},
-  );
-  const [step, setStep] = useState<"pick" | "check">(
+  const [step, setStep] = useState<"pick" | "check" | "done">(
     startManual ? "check" : "pick",
+  );
+  // Fila de prints lidos (só quando são vários) e o que já foi salvo.
+  const [queue, setQueue] = useState<PrintRead[]>([]);
+  const [pos, setPos] = useState(0);
+  const [saved, setSaved] = useState<{ text: string; href?: string }[]>([]);
+  const batch = queue.length > 1;
+  const [state, action] = useActionState<FormState, FormData>(
+    async (prev, fd) => {
+      const r = await saveFromPrint(prev, fd);
+      if (r.done) next(r.done);
+      return r;
+    },
+    {},
   );
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -72,42 +84,68 @@ export function PrintFlow({
   );
   const first = (n: string) => n.trim().split(/\s+/)[0] || n;
 
-  async function read(file: File) {
-    setNote(null);
+  function load(p: PrintRead) {
+    setKind(p.kind);
+    if (p.bank) setBank(p.bank);
+    else setBank("");
+    setAmount(p.amount);
+    setDue(p.due);
+    setLimit(p.limit);
+    setFree(p.free);
+    setCloseDay(p.closeDay);
+    setBalance(p.balance);
+    setNote(p.note);
+  }
+
+  async function parse(file: File, label: string): Promise<PrintRead[]> {
+    const empty: PrintRead = {
+      kind,
+      bank: "",
+      amount: "",
+      due: "",
+      limit: "",
+      free: "",
+      closeDay: "",
+      balance: "",
+      note: { ok: false, text: "" },
+    };
     const pdf =
       file.type === "application/pdf" ||
       file.name.toLowerCase().endsWith(".pdf");
     try {
       let text: string;
       if (pdf) {
-        setBusy("Lendo o PDF…");
+        setBusy(`Lendo ${label}…`);
         text = await readPdfText(file);
       } else {
-        setBusy("Lendo o print…");
+        setBusy(`Lendo ${label}…`);
         text = await readImageText(file, (p) =>
-          setBusy(`Lendo o print… ${Math.round(p * 100)}%`),
+          setBusy(`Lendo ${label}… ${Math.round(p * 100)}%`),
         );
       }
       const r = readScreen(text, today);
       const k =
         r.kind ??
         (r.balanceCents !== null && r.amountCents === null ? "bank" : "credit");
-      setKind(k);
-      if (r.bank) setBank(r.bank);
-      setAmount(r.amountCents === null ? "" : centsToInput(r.amountCents));
-      setDue(r.dueDate ?? "");
-      setLimit(r.limitCents === null ? "" : centsToInput(r.limitCents));
-      setFree(r.freeCents === null ? "" : centsToInput(r.freeCents));
-      setCloseDay(r.closeDate ? String(Number(r.closeDate.slice(8, 10))) : "");
-      setBalance(r.balanceCents === null ? "" : centsToInput(r.balanceCents));
       const found =
         k === "bank"
           ? r.balanceCents !== null
           : r.amountCents !== null ||
             r.freeCents !== null ||
             r.limitCents !== null;
-      setNote(
-        found
+      const main: PrintRead = {
+        kind: k,
+        bank: r.bank ?? "",
+        amount: r.amountCents === null ? "" : centsToInput(r.amountCents),
+        due: r.dueDate ?? "",
+        limit: r.limitCents === null ? "" : centsToInput(r.limitCents),
+        free: r.freeCents === null ? "" : centsToInput(r.freeCents),
+        closeDay: r.closeDate ? String(Number(r.closeDate.slice(8, 10))) : "",
+        balance:
+          k === "bank" && r.balanceCents !== null
+            ? centsToInput(r.balanceCents)
+            : "",
+        note: found
           ? {
               ok: true,
               text: r.bank
@@ -118,15 +156,58 @@ export function PrintFlow({
               ok: false,
               text: "Não consegui ler os valores desse print. Preencha abaixo.",
             },
-      );
+      };
+      // Tela com conta e cartão juntos (ex.: início do app do banco): vira as duas coisas.
+      if (k === "credit" && found && r.balanceCents !== null)
+        return [
+          main,
+          {
+            ...empty,
+            kind: "bank",
+            bank: r.bank ?? "",
+            balance: centsToInput(r.balanceCents),
+            note: {
+              ok: true,
+              text: "Li o saldo da conta no mesmo print. Confira e salve.",
+            },
+          },
+        ];
+      return [main];
     } catch (e) {
-      setNote({
-        ok: false,
-        text:
-          e instanceof PdfPasswordError
-            ? "Esse PDF tem senha. Mande um print da tela."
-            : "Não consegui ler esse arquivo. Preencha abaixo.",
-      });
+      return [
+        {
+          ...empty,
+          note: {
+            ok: false,
+            text:
+              e instanceof PdfPasswordError
+                ? "Esse PDF tem senha. Mande um print da tela."
+                : "Não consegui ler esse arquivo. Preencha abaixo.",
+          },
+        },
+      ];
+    }
+  }
+
+  async function readFiles(files: File[]) {
+    setNote(null);
+    try {
+      const reads: PrintRead[] = [];
+      for (let i = 0; i < files.length; i++) {
+        const label =
+          files.length > 1
+            ? `${i + 1} de ${files.length}`
+            : files[i].type === "application/pdf" ||
+                files[i].name.toLowerCase().endsWith(".pdf")
+              ? "o PDF"
+              : "o print";
+        reads.push(...(await parse(files[i], label)));
+      }
+      const all = mergeReads(reads);
+      setQueue(all.length > 1 ? all : []);
+      setPos(0);
+      setSaved([]);
+      load(all[0]);
     } finally {
       setBusy(null);
       setStep("check");
@@ -134,15 +215,29 @@ export function PrintFlow({
     }
   }
 
+  /** Vários prints: guarda o que salvou e passa para o próximo (ou para o resumo). */
+  function next(done?: { text: string; href?: string }) {
+    if (done) setSaved((s) => [...s, done]);
+    const n = pos + 1;
+    if (n < queue.length) {
+      setPos(n);
+      load(queue[n]);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      setStep("done");
+    }
+  }
+
   const picker = (
     <input
       ref={fileRef}
       type="file"
+      multiple
       accept="image/*,application/pdf"
       className="hidden"
       onChange={(e) => {
-        const f = e.target.files?.[0];
-        if (f) void read(f);
+        const files = Array.from(e.target.files ?? []).slice(0, 8);
+        if (files.length) void readFiles(files);
       }}
     />
   );
@@ -155,7 +250,7 @@ export function PrintFlow({
           {[
             "Abra o app do banco na tela do cartão (fatura e limite) ou da conta (saldo).",
             "Tire um print da tela.",
-            "Mande aqui. O app lê no seu celular e você confere antes de salvar.",
+            "Mande aqui. Pode mandar vários de uma vez (cartões e contas). O app lê no seu celular e você confere antes de salvar.",
           ].map((t, i) => (
             <li key={t} className="flex gap-3 text-[15px]">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-veil/10 text-sm font-semibold">
@@ -171,7 +266,7 @@ export function PrintFlow({
           onClick={() => fileRef.current?.click()}
           className="press mt-6 w-full rounded-xl bg-brand py-3.5 text-[15px] font-semibold text-on-brand disabled:opacity-60"
         >
-          {busy ?? "Escolher print ou PDF"}
+          {busy ?? "Escolher prints ou PDF"}
         </button>
         <button
           type="button"
@@ -184,9 +279,62 @@ export function PrintFlow({
     );
   }
 
+  if (step === "done") {
+    const skipped = queue.length - saved.length;
+    return (
+      <div className="mt-6">
+        <p className="mb-3 text-lg font-semibold">
+          {saved.length ? "Pronto. Isto foi salvo:" : "Nada foi salvo."}
+        </p>
+        <ul className="space-y-2.5">
+          {saved.map((d, i) => (
+            <li
+              key={i}
+              className="flex items-start gap-3 rounded-2xl bg-veil/[0.05] px-4 py-3 text-[15px]"
+            >
+              <span
+                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${d.href ? "bg-soon-soft text-soon-ink" : "bg-paid-soft text-paid-ink"}`}
+              >
+                {d.href ? "!" : "✓"}
+              </span>
+              <span className="min-w-0 flex-1">
+                {d.text}
+                {d.href && (
+                  <Link
+                    href={d.href as never}
+                    className="mt-1 block text-sm font-semibold underline underline-offset-2"
+                  >
+                    Conferir agora
+                  </Link>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {skipped > 0 && (
+          <p className="mt-3 text-sm text-muted">
+            {skipped === 1 ? "1 print pulado." : `${skipped} prints pulados.`}
+          </p>
+        )}
+        <Link
+          href="/cartoes"
+          className="press mt-6 block w-full rounded-xl bg-brand py-3.5 text-center text-[15px] font-semibold text-on-brand"
+        >
+          Ver cartões
+        </Link>
+      </div>
+    );
+  }
+
   return (
-    <form action={action} className="mt-5 space-y-5">
+    <form key={batch ? pos : "one"} action={action} className="mt-5 space-y-5">
       {picker}
+      {batch && <input type="hidden" name="batch" value="1" />}
+      {batch && (
+        <p className="text-sm font-semibold text-soft">
+          Print {pos + 1} de {queue.length}
+        </p>
+      )}
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="institution" value={bank} />
       <input type="hidden" name="owner_id" value={owner} />
@@ -372,16 +520,28 @@ export function PrintFlow({
         className="w-full py-3.5 text-[15px]"
         disabled={!bank.trim() || !!busy}
       >
-        Salvar
+        {batch && pos + 1 < queue.length
+          ? "Salvar e ir para o próximo"
+          : "Salvar"}
       </SubmitButton>
-      <button
-        type="button"
-        disabled={!!busy}
-        onClick={() => fileRef.current?.click()}
-        className="block w-full text-center text-sm text-muted"
-      >
-        {busy ?? "Ler outro print"}
-      </button>
+      {batch ? (
+        <button
+          type="button"
+          onClick={() => next()}
+          className="block w-full text-center text-sm text-muted"
+        >
+          Pular este
+        </button>
+      ) : (
+        <button
+          type="button"
+          disabled={!!busy}
+          onClick={() => fileRef.current?.click()}
+          className="block w-full text-center text-sm text-muted"
+        >
+          {busy ?? "Ler outro print"}
+        </button>
+      )}
     </form>
   );
 }

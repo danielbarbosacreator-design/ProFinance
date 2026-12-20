@@ -9,7 +9,12 @@ import { isUuid } from "@/lib/finance/banks";
 import { parseBRL } from "@/lib/money";
 import { firstName } from "./parts";
 
-export type FormState = { error?: string; at?: number };
+export type FormState = {
+  error?: string;
+  at?: number;
+  /** Vários prints de uma vez: em vez de sair da tela, devolve o que salvou e segue para o próximo. */
+  done?: { text: string; href?: string };
+};
 
 const fail = (error: string): FormState => ({ error, at: Date.now() });
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -74,6 +79,7 @@ export async function saveAccount(
       due_day: dueDay,
     });
     if (free !== null || !id) row.available_limit_cents = free;
+    if (free !== null) row.limit_at = new Date().toISOString();
   } else {
     const balance = money(text(formData, "balance"));
     if (balance === "bad" || balance === null)
@@ -197,6 +203,11 @@ export async function saveFromPrint(
     return fail("Escolha de quem é.");
   const envRaw = text(formData, "environment_id");
   const environmentId = envRaw && isUuid(envRaw) ? envRaw : null;
+  const batch = text(formData, "batch") === "1";
+  const finish = (path: string, done: string, href?: string): FormState => {
+    if (!batch) redirect(path);
+    return { done: { text: done, href }, at: Date.now() };
+  };
 
   const supabase = await createClient();
   const { data: existing } = await supabase
@@ -230,7 +241,7 @@ export async function saveFromPrint(
           .insert({ ...row, household_id: household.id, kind });
     if (error) return fail("Não foi possível salvar. Tente de novo.");
     refresh();
-    redirect("/cartoes?ok=conta");
+    return finish("/cartoes?ok=conta", `Saldo da conta ${institution} salvo`);
   }
 
   const amount = money(text(formData, "amount"));
@@ -262,7 +273,10 @@ export async function saveFromPrint(
   };
   if (!match) row.environment_id = environmentId;
   if (limit !== null) row.credit_limit_cents = limit;
-  if (free !== null) row.available_limit_cents = free;
+  if (free !== null) {
+    row.available_limit_cents = free;
+    row.limit_at = new Date().toISOString();
+  }
   if (closeDay) row.close_day = closeDay;
   if (due) row.due_day = Number(due.slice(8, 10));
 
@@ -283,7 +297,11 @@ export async function saveFromPrint(
     cardId = data.id as string;
   }
   refresh();
-  if (amount === null) redirect(`/cartoes/${cardId}?ok=cartao`);
+  if (amount === null)
+    return finish(
+      `/cartoes/${cardId}?ok=cartao`,
+      `Cartão ${institution} salvo`,
+    );
 
   // Já existe no Início uma fatura desse banco no mesmo mês (lançada antes)? Pergunta antes de juntar.
   const month = `${due.slice(0, 7)}-01`;
@@ -308,8 +326,14 @@ export async function saveFromPrint(
         institution,
       ),
   );
-  if (legacy && !keyed)
-    redirect(`/cartoes/${cardId}/atualizar?valor=${amount}&vence=${due}`);
+  if (legacy && !keyed) {
+    const check = `/cartoes/${cardId}/atualizar?valor=${amount}&vence=${due}`;
+    return finish(
+      check,
+      `Cartão ${institution} salvo. A fatura já estava no Início: confira para não duplicar`,
+      check,
+    );
+  }
 
   const owner = household.members.find((m) => m.userId === ownerId);
   const description =
@@ -331,5 +355,5 @@ export async function saveFromPrint(
         : "Cartão salvo, mas a fatura não entrou. Tente atualizar a fatura.",
     );
   refresh();
-  redirect(`/cartoes/${cardId}?ok=fatura`);
+  return finish(`/cartoes/${cardId}?ok=fatura`, `Fatura ${institution} salva`);
 }

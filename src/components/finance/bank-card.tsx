@@ -9,10 +9,13 @@ export function CardFace({
   card,
   owner,
   large = false,
+  limitAge = null,
 }: {
   card: CardView;
   owner: string | null;
   large?: boolean;
+  /** "há 5 dias" quando o limite livre já pode estar velho. */
+  limitAge?: string | null;
 }) {
   const t = cardTheme(card.brandColor);
   const soft =
@@ -75,7 +78,7 @@ export function CardFace({
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px]" style={{ color: soft }}>
-              Livre
+              Livre{limitAge ? ` · ${limitAge}` : ""}
             </p>
             <p
               className={`money font-semibold leading-tight ${large ? "text-[30px]" : "text-[26px]"}`}

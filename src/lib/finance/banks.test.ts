@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  ageText,
+  limitFresh,
   bankSummary,
   billUpdateDue,
   bestCardToday,
@@ -33,6 +35,7 @@ const base: BankAccount = {
   cardBrand: "MASTERCARD",
   dueDay: null,
   environmentId: null,
+  limitAt: null,
   closeDay: 10,
   updatedAt: "2026-12-19T10:00:00Z",
 };
@@ -157,7 +160,10 @@ describe("purchaseCycle", () => {
 describe("cardCycle e bestCardToday", () => {
   it("sem dia de fechamento não calcula", () => {
     expect(
-      cardCycle({ closeDay: null, billDueDate: "2026-12-17", dueDay: null }, "2026-12-19"),
+      cardCycle(
+        { closeDay: null, billDueDate: "2026-12-17", dueDay: null },
+        "2026-12-19",
+      ),
     ).toBeNull();
   });
   it("escolhe o que paga mais tarde e tem limite livre", () => {
@@ -297,5 +303,22 @@ describe("billUpdateDue", () => {
     expect(
       billUpdateDue({ ...card, dataAt: "2026-12-12T10:00:00Z" }, "2027-01-11"),
     ).toEqual({ due: true, closedOn: "2027-01-10" });
+  });
+});
+
+describe("idade do limite e do saldo", () => {
+  it("mostra a idade só a partir de 2 dias", () => {
+    expect(ageText("2026-12-20T12:00:00Z", "2026-12-20")).toBeNull();
+    expect(ageText("2026-12-15T12:00:00Z", "2026-12-20")).toBe("há 5 dias");
+    expect(ageText(null, "2026-12-20")).toBeNull();
+  });
+  it("limite velho ou sem data não serve para sugerir compra", () => {
+    expect(limitFresh({ limitAt: "2026-12-18T12:00:00Z" }, "2026-12-20")).toBe(
+      true,
+    );
+    expect(limitFresh({ limitAt: "2026-12-10T12:00:00Z" }, "2026-12-20")).toBe(
+      false,
+    );
+    expect(limitFresh({ limitAt: null }, "2026-12-20")).toBe(false);
   });
 });

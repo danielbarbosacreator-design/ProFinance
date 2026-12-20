@@ -18,12 +18,15 @@ function list(items: Item[]) {
   return items.length > 3 ? `${shown} e mais ${items.length - 3}` : shown;
 }
 
-/** Cartões que fecharam ontem e ainda não tiveram a fatura atualizada. */
-function cardsLine(cards: string[]) {
+/** Cartão que fechou ontem e ainda não teve a fatura atualizada. */
+export type ClosedCard = { id: string; name: string };
+
+function cardsLine(cards: ClosedCard[]) {
+  const all = cards.map((c) => c.name);
   const names =
-    cards.length > 2
-      ? `${cards.slice(0, 2).join(", ")} e mais ${cards.length - 2}`
-      : cards.join(" e ");
+    all.length > 2
+      ? `${all.slice(0, 2).join(", ")} e mais ${all.length - 2}`
+      : all.join(" e ");
   return `${names} ${cards.length === 1 ? "fechou" : "fecharam"}: mande o print ou o PDF da fatura.`;
 }
 
@@ -32,16 +35,22 @@ export function message(
   today: string,
   tomorrow: string,
   monday: boolean,
-  cards: string[] = [],
+  cards: ClosedCard[] = [],
 ) {
   const bills = billsMessage(items, today, tomorrow, monday);
   if (!cards.length) return bills;
   if (bills) return { ...bills, body: `${bills.body}\n${cardsLine(cards)}` };
+  // Um toque: um cartão abre a fatura dele; vários abrem o envio de vários prints.
   return {
     title:
-      cards.length === 1 ? `Fatura do ${cards[0]} fechou` : "Faturas fecharam",
+      cards.length === 1
+        ? `Fatura do ${cards[0].name} fechou`
+        : "Faturas fecharam",
     body: cardsLine(cards),
-    url: "/cartoes",
+    url:
+      cards.length === 1
+        ? `/cartoes/${cards[0].id}/atualizar`
+        : "/cartoes/print",
   };
 }
 

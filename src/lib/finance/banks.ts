@@ -1,3 +1,5 @@
+import { APP_TIME_ZONE } from "../dates";
+
 // Contas e cartões cadastrados pela pessoa (sem conexão com banco). Tudo calculado a partir dos registros.
 
 export type BankAccount = {
@@ -18,6 +20,8 @@ export type BankAccount = {
   closeDay: number | null;
   dueDay: number | null;
   environmentId: string | null;
+  /** Quando o limite livre foi informado (muda a cada compra; a fatura tem data própria). */
+  limitAt: string | null;
   updatedAt: string;
 };
 
@@ -305,4 +309,32 @@ export function cardTheme(hex: string | null) {
     ink: lum > 0.62 ? "#0b0b0c" : "#ffffff",
     dot: hex,
   };
+}
+
+/** Dias desde um momento (no fuso do app) até hoje; null sem data. */
+export function daysSince(iso: string | null, today: string): number | null {
+  if (!iso) return null;
+  const day = new Intl.DateTimeFormat("en-CA", {
+    timeZone: APP_TIME_ZONE,
+  }).format(new Date(iso));
+  return Math.max(
+    0,
+    Math.round((Date.parse(today) - Date.parse(day)) / 86400000),
+  );
+}
+
+/** "há 5 dias" quando o número já pode estar velho (2 dias ou mais); null quando é recente. */
+export function ageText(iso: string | null, today: string): string | null {
+  const d = daysSince(iso, today);
+  return d !== null && d >= 2 ? `há ${d} dias` : null;
+}
+
+/** Limite livre recente o bastante para sugerir onde comprar (muda a cada compra). */
+export function limitFresh(
+  card: Pick<BankAccount, "limitAt">,
+  today: string,
+  maxDays = 3,
+): boolean {
+  const d = daysSince(card.limitAt, today);
+  return d !== null && d <= maxDays;
 }
