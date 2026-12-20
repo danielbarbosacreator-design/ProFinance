@@ -247,7 +247,7 @@ async function Cards({ searchParams }: { searchParams: PageProps<"/cartoes">["se
             </p>
             {error && <p className="mt-3 rounded-[14px] bg-late-soft px-3.5 py-2.5 text-sm text-late-ink">{error}</p>}
             <SyncControls />
-            <details className="mt-4 group">
+            <details className="mt-4 group" open={status.last_error === "credenciais_invalidas" || status.last_error === "sem_conexoes"}>
               <summary className="cursor-pointer list-none text-sm font-medium text-muted group-open:mb-4">Trocar chaves ou conexões ›</summary>
               <ConnectForm again />
             </details>

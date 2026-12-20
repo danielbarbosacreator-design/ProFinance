@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { savePluggyLink, type ConnectState } from "./actions";
 
@@ -24,6 +24,7 @@ function Submit({ again }: { again: boolean }) {
 /** Onde cada pessoa cola as próprias chaves do MeuPluggy (Acesso via API). */
 export function ConnectForm({ again = false }: { again?: boolean }) {
   const [state, action] = useActionState<ConnectState, FormData>(savePluggyLink, {});
+  const [show, setShow] = useState(false);
   const v = state.values;
 
   return (
@@ -50,10 +51,11 @@ export function ConnectForm({ again = false }: { again?: boolean }) {
         <label htmlFor="client_secret" className="mb-1.5 block text-sm font-medium">
           Client Secret
         </label>
+        <div className="relative">
         <input
           id="client_secret"
           name="client_secret"
-          type="password"
+          type={show ? "text" : "password"}
           placeholder="Cole aqui"
           autoComplete="off"
           spellCheck={false}
@@ -61,10 +63,19 @@ export function ConnectForm({ again = false }: { again?: boolean }) {
           autoCorrect="off"
           data-1p-ignore
           data-lpignore="true"
-          className={`${field} font-mono text-[13px]`}
+          className={`${field} pr-20 font-mono text-[13px]`}
           required
         />
-        <p className="mt-1.5 text-xs text-muted">Fica guardado criptografado. Nem você nem quem usa o app vê depois.</p>
+          <button
+            type="button"
+            onClick={() => setShow((x) => !x)}
+            className="absolute inset-y-0 right-0 px-3.5 text-xs font-semibold text-muted"
+            aria-pressed={show}
+          >
+            {show ? "Ocultar" : "Mostrar"}
+          </button>
+        </div>
+        <p className="mt-1.5 text-xs text-muted">Toque em Mostrar para conferir: tem que aparecer letras e números, não bolinhas. Fica guardado criptografado. Nem você nem quem usa o app vê depois.</p>
       </div>
 
       <div>

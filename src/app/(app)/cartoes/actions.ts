@@ -30,6 +30,7 @@ export async function savePluggyLink(_prev: ConnectState, formData: FormData): P
   const fail = (error: string): ConnectState => ({ error, at: Date.now(), values: { clientId, itemIds: rawItems } });
 
   if (!isUuid(clientId)) return fail("O Client ID tem o formato 00000000-0000-0000-0000-000000000000. Confira e cole de novo.");
+  if (/[•●*]/.test(secret)) return fail("Você colou o Secret escondido (só bolinhas). No MeuPluggy, toque para mostrar ou copiar o Secret de verdade e cole de novo.");
   if (secret.length < 10) return fail("Cole o Client Secret completo.");
   if (!itemIds.length) return fail("Cole pelo menos um ID de conexão (itemId).");
   if (itemIds.length > 10) return fail("No máximo 10 conexões.");
