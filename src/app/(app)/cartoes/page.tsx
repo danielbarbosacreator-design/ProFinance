@@ -246,7 +246,10 @@ async function Cards({ searchParams }: { searchParams: PageProps<"/cartoes">["se
           <>
             <p className="font-semibold">Seus bancos</p>
             <p className="mt-0.5 text-sm text-muted">
-              {dataAt ? `O banco mandou os dados ${syncedLabel(dataAt, today)}` : "Ainda sem dados do banco"} · busca sozinho às 7h e às 19h
+              {dataAt ? `O banco mandou os dados ${syncedLabel(dataAt, today)}` : "Ainda sem dados do banco"}
+            </p>
+            <p className="mt-2 text-xs text-muted">
+              O MeuPluggy busca no banco cerca de uma vez por dia. O app confere a cada hora e mostra assim que chegar.
             </p>
             {error && <p className="mt-3 rounded-[14px] bg-late-soft px-3.5 py-2.5 text-sm text-late-ink">{error}</p>}
             <SyncControls />

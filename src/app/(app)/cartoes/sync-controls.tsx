@@ -52,7 +52,7 @@ export function SyncControls() {
         >
           <path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" />
         </svg>
-        {syncing ? "Buscando no banco…" : "Atualizar agora"}
+        {syncing ? "Atualizando…" : "Atualizar agora"}
       </button>
       <button
         type="button"

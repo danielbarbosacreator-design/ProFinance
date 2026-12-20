@@ -7,7 +7,7 @@ import { isUuid, parseItemIds, syncErrorMessage } from "@/lib/finance/banks";
 
 export type ConnectState = { error?: string; ok?: boolean; at?: number; values?: { clientId: string; itemIds: string } };
 
-type SyncResult = { ok: boolean; error?: string; accounts?: number; updating?: number };
+type SyncResult = { ok: boolean; error?: string; accounts?: number };
 
 async function runSync(): Promise<SyncResult> {
   const supabase = await createClient();
@@ -57,7 +57,6 @@ export async function syncNow(): Promise<{ error?: string; note?: string }> {
   await requireUser();
   const res = await runSync();
   refresh();
-  if (res.ok && res.updating) return { note: "O banco ainda está mandando os dados. Toque em Atualizar de novo daqui a 1 minuto." };
   if (res.ok) return {};
   if (res.error === "sem_ligacao") return { error: "Você ainda não conectou seus bancos." };
   return { error: syncErrorMessage(res.error) ?? "Não foi possível atualizar." };
