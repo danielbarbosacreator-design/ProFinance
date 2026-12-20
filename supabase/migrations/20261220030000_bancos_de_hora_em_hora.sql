@@ -2,6 +2,9 @@
 -- Ler do Pluggy não gasta cota do Open Finance, então conferimos de hora em hora (minuto 15).
 do $$
 begin
+  if not exists (select 1 from pg_extension where extname = 'pg_cron') then
+    return;
+  end if;
   if exists (select 1 from cron.job where jobname = 'profinance-bancos') then
     perform cron.unschedule('profinance-bancos');
   end if;

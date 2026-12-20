@@ -204,4 +204,21 @@ do $$ begin assert (select count(*) from public.bank_transactions) = 0, 'FALHOU:
 reset role; set role anon;
 select pg_temp.expect_error($q$ select public.pluggy_link_status() $q$, 'permission denied');
 reset role;
+-- dia de fechamento: quem é do espaço define; outro espaço não alcança
+insert into public.bank_accounts (household_id, owner_id, pluggy_account_id, item_id, institution, kind, name, credit_limit_cents, available_limit_cents)
+select m.household_id, m.user_id, 'card-teste-a', 'item-a', 'Banco Teste', 'credit', 'Gold', 130000, 14879
+from public.household_members m where m.user_id = '00000000-0000-0000-0000-00000000000a';
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+select public.set_card_close_day((select id from public.bank_accounts where pluggy_account_id = 'card-teste-a'), 10);
+do $$ begin assert (select close_day from public.bank_accounts where pluggy_account_id = 'card-teste-a') = 10, 'FALHOU: não salvou o dia'; end $$;
+select pg_temp.expect_error($q$ select public.set_card_close_day((select id from public.bank_accounts where pluggy_account_id = 'card-teste-a'), 40) $q$, 'invalid_day');
+reset role;
+create temp table card_alvo as select id from public.bank_accounts where pluggy_account_id = 'card-teste-a';
+grant select on card_alvo to authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+set role authenticated;
+select pg_temp.expect_error($q$ select public.set_card_close_day((select id from card_alvo), 5) $q$, 'not_found');
+reset role;
+do $$ begin assert (select close_day from public.bank_accounts where pluggy_account_id = 'card-teste-a') = 10, 'FALHOU: outro espaço mudou o dia'; end $$;
 \echo 'OK: bancos isolados por espaço'

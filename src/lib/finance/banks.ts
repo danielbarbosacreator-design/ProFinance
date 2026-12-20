@@ -13,6 +13,9 @@ export type BankAccount = {
   billCents: number | null;
   billDueDate: string | null;
   dataAt: string | null;
+  brandColor: string | null;
+  cardBrand: string | null;
+  closeDay: number | null;
   updatedAt: string;
 };
 
@@ -91,4 +94,121 @@ export function syncErrorMessage(code: string | null | undefined): string | null
 export function oldestDataAt(accounts: BankAccount[]): string | null {
   const ts = accounts.map((a) => a.dataAt).filter((d): d is string => !!d).sort();
   return ts[0] ?? null;
+}
+
+// ---------- datas (ISO yyyy-mm-dd, sem fuso) ----------
+
+/** Data no mês (m pode passar de 0–11) com o dia limitado ao último dia do mês. */
+function dateWithDay(y: number, m: number, day: number): string {
+  const first = new Date(Date.UTC(y, m, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(day, last))).toISOString().slice(0, 10);
+}
+
+export function addDays(iso: string, n: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+export type Cycle = { openedOn: string; closesOn: string; dueOn: string };
+
+/**
+ * Fatura em que cai uma compra feita hoje. Compra no dia do fechamento já vai para a próxima.
+ * openedOn é o fechamento anterior (início da fatura atual).
+ */
+export function purchaseCycle(today: string, closeDay: number, dueDay: number): Cycle {
+  const [y, m] = today.split("-").map(Number);
+  const thisClose = dateWithDay(y, m - 1, closeDay);
+  const before = today < thisClose;
+  const closesOn = before ? thisClose : dateWithDay(y, m, closeDay);
+  const openedOn = before ? dateWithDay(y, m - 2, closeDay) : thisClose;
+  const [cy, cm] = closesOn.split("-").map(Number);
+  let dueOn = dateWithDay(cy, cm - 1, dueDay);
+  if (dueOn <= closesOn) dueOn = dateWithDay(cy, cm, dueDay);
+  return { openedOn, closesOn, dueOn };
+}
+
+/** Ciclo do cartão: precisa do dia de fechamento (a pessoa informa) e do dia de vencimento (vem da última fatura). */
+export function cardCycle(card: Pick<BankAccount, "closeDay" | "billDueDate">, today: string): Cycle | null {
+  if (!card.closeDay || !card.billDueDate) return null;
+  return purchaseCycle(today, card.closeDay, Number(card.billDueDate.slice(8, 10)));
+}
+
+/** "Pra comprar hoje": o cartão com limite livre que empurra o pagamento para mais longe. */
+export function bestCardToday<T extends BankAccount>(cards: T[], today: string): { card: T; cycle: Cycle } | null {
+  let best: { card: T; cycle: Cycle } | null = null;
+  for (const card of cards) {
+    if (card.kind !== "credit" || !card.availableLimitCents || card.availableLimitCents <= 0) continue;
+    const cycle = cardCycle(card, today);
+    if (!cycle) continue;
+    if (
+      !best ||
+      cycle.dueOn > best.cycle.dueOn ||
+      (cycle.dueOn === best.cycle.dueOn && card.availableLimitCents > (best.card.availableLimitCents ?? 0))
+    )
+      best = { card, cycle };
+  }
+  return best;
+}
+
+/**
+ * Pagamento da última fatura, visto nas entradas do próprio cartão perto do vencimento
+ * (de 10 dias antes até 30 depois). Só afirma "paga" quando a soma cobre o total.
+ */
+export function billPayment(card: BankAccount, txs: BankTx[]): { paidOn: string } | null {
+  if (card.billCents === null || card.billCents <= 0 || !card.billDueDate) return null;
+  const from = addDays(card.billDueDate, -10);
+  const to = addDays(card.billDueDate, 30);
+  const ins = txs
+    .filter((t) => t.accountId === card.id && t.direction === "in" && t.occurredOn >= from && t.occurredOn <= to)
+    .sort((a, b) => a.occurredOn.localeCompare(b.occurredOn));
+  let sum = 0;
+  for (const t of ins) {
+    sum += t.amountCents;
+    if (sum >= card.billCents) return { paidOn: t.occurredOn };
+  }
+  return null;
+}
+
+/** Parcela no fim da descrição ("Loja 2/3"). */
+export function installment(description: string): { n: number; of: number } | null {
+  const m = description.trim().match(/\s(\d{1,2})\/(\d{1,2})$/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  const of = Number(m[2]);
+  if (of < 2 || n < 1 || n > of) return null;
+  return { n, of };
+}
+
+/** Descrição sem o "2/3" do fim (a parcela vira etiqueta). */
+export function withoutInstallment(description: string): string {
+  return installment(description) ? description.trim().replace(/\s\d{1,2}\/\d{1,2}$/, "") : description;
+}
+
+// ---------- cor do cartão ----------
+
+function rgb(hex: string): [number, number, number] {
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+}
+function mix([r, g, b]: [number, number, number], [r2, g2, b2]: [number, number, number], t: number): string {
+  const c = (a: number, z: number) => Math.round(a + (z - a) * t);
+  return `rgb(${c(r, r2)} ${c(g, g2)} ${c(b, b2)})`;
+}
+
+/** Cores do cartão a partir da cor do banco (enviada pelo Pluggy). Sem cor: grafite. */
+export function cardTheme(hex: string | null) {
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) {
+    return { background: "linear-gradient(150deg, #34343a 0%, #1e1e22 60%, #121214 100%)", shadow: "rgb(0 0 0 / 0.35)", ink: "#ffffff", dot: "#8e8e93" };
+  }
+  const c = rgb(hex.toLowerCase());
+  const lum = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+  const black: [number, number, number] = [0, 0, 0];
+  const white: [number, number, number] = [255, 255, 255];
+  const glow = mix(c, white, 0.25).replace(")", " / 0.85)");
+  return {
+    background: `radial-gradient(120% 90% at 100% 0%, ${glow} 0%, transparent 55%), linear-gradient(150deg, ${hex} 0%, ${mix(c, black, 0.3)} 60%, ${mix(c, black, 0.55)} 100%)`,
+    shadow: `rgb(${c[0]} ${c[1]} ${c[2]} / 0.28)`,
+    ink: lum > 0.62 ? "#0b0b0c" : "#ffffff",
+    dot: hex,
+  };
 }

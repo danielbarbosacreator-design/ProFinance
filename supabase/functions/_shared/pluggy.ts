@@ -87,6 +87,8 @@ export async function syncLink(link: Link) {
     const item = await get(`/items/${itemId}`, apiKey);
     const institution: string = item?.connector?.name ?? "Banco";
     const dataAt: string | null = typeof item?.lastUpdatedAt === "string" ? item.lastUpdatedAt : null;
+    const rawColor = String(item?.connector?.primaryColor ?? "").replace(/^#/, "").toLowerCase();
+    const brandColor = /^[0-9a-f]{6}$/.test(rawColor) ? `#${rawColor}` : null;
     const accs = (await get(`/accounts?itemId=${itemId}`, apiKey)).results ?? [];
 
     for (const a of accs) {
@@ -110,17 +112,20 @@ export async function syncLink(link: Link) {
 
       const [acc] = await sql`
         insert into public.bank_accounts (household_id, owner_id, pluggy_account_id, item_id, institution, kind, name, number,
-          balance_cents, credit_limit_cents, available_limit_cents, bill_cents, bill_due_date, data_at, updated_at)
+          balance_cents, credit_limit_cents, available_limit_cents, bill_cents, bill_due_date, data_at,
+          brand_color, card_brand, updated_at)
         values (${link.household_id}, ${link.user_id}, ${a.id}, ${itemId}, ${institution}, ${kind},
           ${String(a.name ?? institution).slice(0, 120)}, ${a.number ? String(a.number).slice(0, 40) : null},
           ${cents(a.balance)}, ${cents(a.creditData?.creditLimit)}, ${cents(a.creditData?.availableCreditLimit)},
-          ${billCents}, ${billDue}, ${dataAt}, now())
+          ${billCents}, ${billDue}, ${dataAt},
+          ${brandColor}, ${a.creditData?.brand ? String(a.creditData.brand).slice(0, 20) : null}, now())
         on conflict (pluggy_account_id) do update set
           household_id = excluded.household_id, owner_id = excluded.owner_id, item_id = excluded.item_id,
           institution = excluded.institution, kind = excluded.kind, name = excluded.name, number = excluded.number,
           balance_cents = excluded.balance_cents, credit_limit_cents = excluded.credit_limit_cents,
           available_limit_cents = excluded.available_limit_cents, bill_cents = excluded.bill_cents,
-          bill_due_date = excluded.bill_due_date, data_at = excluded.data_at, updated_at = now()
+          bill_due_date = excluded.bill_due_date, data_at = excluded.data_at,
+          brand_color = excluded.brand_color, card_brand = excluded.card_brand, updated_at = now()
         returning id`;
       seen.push(a.id);
       accounts++;

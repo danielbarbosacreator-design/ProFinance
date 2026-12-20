@@ -69,3 +69,20 @@ export async function disconnectBanks(): Promise<{ error?: string }> {
   refresh();
   return error ? { error: "Não foi possível desconectar agora." } : {};
 }
+
+export type CloseDayState = { error?: string; ok?: boolean; at?: number };
+
+/** Dia em que o cartão fecha (o banco não manda pelo Open Finance). Vazio apaga. */
+export async function setCloseDay(_prev: CloseDayState, formData: FormData): Promise<CloseDayState> {
+  await requireUser();
+  const id = String(formData.get("account_id") ?? "");
+  const raw = String(formData.get("close_day") ?? "").trim();
+  const day = raw === "" ? null : Number(raw);
+  if (!isUuid(id)) return { error: "Cartão inválido." };
+  if (day !== null && (!Number.isInteger(day) || day < 1 || day > 31)) return { error: "Digite um dia de 1 a 31." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_card_close_day", { p_account: id, p_day: day });
+  if (error) return { error: "Não foi possível salvar. Tente de novo." };
+  refresh();
+  return { ok: true, at: Date.now() };
+}

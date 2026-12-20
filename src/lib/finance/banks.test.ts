@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankSummary, cardPurchasesInMonth, cardView, oldestDataAt, parseItemIds, syncErrorMessage, type BankAccount, type BankTx } from "./banks";
+import { bankSummary, bestCardToday, billPayment, cardCycle, cardPurchasesInMonth, cardTheme, cardView, installment, oldestDataAt, parseItemIds, purchaseCycle, withoutInstallment, syncErrorMessage, type BankAccount, type BankTx } from "./banks";
 
 const base: BankAccount = {
   id: "a",
@@ -14,6 +14,9 @@ const base: BankAccount = {
   billCents: 69963,
   billDueDate: "2026-12-17",
   dataAt: "2026-12-19T17:13:08Z",
+  brandColor: "#8a05be",
+  cardBrand: "MASTERCARD",
+  closeDay: 10,
   updatedAt: "2026-12-19T10:00:00Z",
 };
 
@@ -95,5 +98,76 @@ describe("oldestDataAt", () => {
   it("pega o dado mais velho e ignora vazios", () => {
     expect(oldestDataAt([{ ...base, dataAt: "2026-12-19T18:00:00Z" }, { ...base, dataAt: "2026-12-19T17:13:08Z" }, { ...base, dataAt: null }])).toBe("2026-12-19T17:13:08Z");
     expect(oldestDataAt([{ ...base, dataAt: null }])).toBeNull();
+  });
+});
+
+describe("purchaseCycle", () => {
+  it("depois do fechamento: cai na fatura do mês seguinte", () => {
+    expect(purchaseCycle("2026-12-19", 10, 17)).toEqual({ openedOn: "2026-12-10", closesOn: "2027-01-10", dueOn: "2027-01-17" });
+  });
+  it("antes do fechamento: cai na fatura deste mês", () => {
+    expect(purchaseCycle("2026-12-05", 10, 17)).toEqual({ openedOn: "2026-11-10", closesOn: "2026-12-10", dueOn: "2026-12-17" });
+  });
+  it("no dia do fechamento já vai para a próxima", () => {
+    expect(purchaseCycle("2026-12-10", 10, 17).closesOn).toBe("2027-01-10");
+  });
+  it("vencimento antes do fechamento no mês vira o mês seguinte", () => {
+    expect(purchaseCycle("2026-12-19", 25, 5)).toEqual({ openedOn: "2026-11-25", closesOn: "2026-12-25", dueOn: "2027-01-05" });
+  });
+  it("dia 31 em mês curto usa o último dia", () => {
+    expect(purchaseCycle("2027-02-10", 31, 8).closesOn).toBe("2027-02-28");
+  });
+});
+
+describe("cardCycle e bestCardToday", () => {
+  it("sem dia de fechamento não calcula", () => {
+    expect(cardCycle({ closeDay: null, billDueDate: "2026-12-17" }, "2026-12-19")).toBeNull();
+  });
+  it("escolhe o que paga mais tarde e tem limite livre", () => {
+    const nubank = { ...base, id: "n" };
+    const sicredi = { ...base, id: "s", availableLimitCents: 0, closeDay: 8, billDueDate: "2026-12-15" };
+    const outro = { ...base, id: "o", availableLimitCents: 5000, closeDay: 1, billDueDate: "2026-12-08" };
+    const r = bestCardToday([nubank, sicredi, outro], "2026-12-19");
+    expect(r?.card.id).toBe("n");
+    expect(r?.cycle.dueOn).toBe("2027-01-17");
+  });
+});
+
+describe("billPayment", () => {
+  const tx = (over: Partial<BankTx>): BankTx => ({ id: "t", accountId: "a", ownerId: "u1", occurredOn: "2026-12-18", description: "Pagamento", amountCents: 69963, direction: "in", ...over });
+  it("marca paga quando a entrada cobre a fatura", () => {
+    expect(billPayment(base, [tx({})])).toEqual({ paidOn: "2026-12-18" });
+  });
+  it("soma pagamentos parciais", () => {
+    expect(billPayment(base, [tx({ amountCents: 40000, occurredOn: "2026-12-12" }), tx({ amountCents: 29963 })])).toEqual({ paidOn: "2026-12-18" });
+  });
+  it("não afirma paga sem entrada suficiente, de outro cartão ou longe do vencimento", () => {
+    expect(billPayment(base, [tx({ amountCents: 1000 })])).toBeNull();
+    expect(billPayment(base, [tx({ accountId: "outro" })])).toBeNull();
+    expect(billPayment(base, [tx({ occurredOn: "2026-10-01" })])).toBeNull();
+  });
+});
+
+describe("installment", () => {
+  it("lê parcela no fim da descrição", () => {
+    expect(installment("Tintomax Comercio de T 3/3")).toEqual({ n: 3, of: 3 });
+    expect(withoutInstallment("Infpay* Loja 2/2")).toBe("Infpay* Loja");
+  });
+  it("ignora o que não é parcela", () => {
+    expect(installment("Shopee *Loja")).toBeNull();
+    expect(installment("Compra 5/3")).toBeNull();
+    expect(installment("Compra 1/1")).toBeNull();
+  });
+});
+
+describe("cardTheme", () => {
+  it("usa a cor do banco e texto claro em cor escura", () => {
+    const t = cardTheme("#8a05be");
+    expect(t.background).toContain("#8a05be");
+    expect(t.ink).toBe("#ffffff");
+  });
+  it("cor clara pede texto escuro; sem cor fica grafite", () => {
+    expect(cardTheme("#f5e663").ink).toBe("#0b0b0c");
+    expect(cardTheme(null).background).toContain("#34343a");
   });
 });
