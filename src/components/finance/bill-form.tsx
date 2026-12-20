@@ -55,6 +55,8 @@ export function BillForm({
     bill?.direction ?? defaultDirection,
   );
   const [description, setDescription] = useState(bill?.description ?? "");
+  // nome da fatura: automático até a pessoa digitar; em conta que já existe, mantém o nome dela
+  const [nameTouched, setNameTouched] = useState(Boolean(bill?.description));
   const [envId, setEnvId] = useState(
     bill?.environmentId ?? defaultEnvId ?? environments[0]?.id ?? "",
   );
@@ -67,7 +69,10 @@ export function BillForm({
   // entradas costumam ser mensais (clientes fixos, Pro Creator): já vem marcado
   // entradas e faturas de cartão costumam repetir todo mês: já vem marcado
   const [repeat, setRepeat] = useState(
-    bill ? Boolean(bill.recurringRuleId) : defaultDirection === "receivable" || (defaultDirection === "payable" && defaultKind === "fatura"),
+    bill
+      ? Boolean(bill.recurringRuleId)
+      : defaultDirection === "receivable" ||
+          (defaultDirection === "payable" && defaultKind === "fatura"),
   );
   const descRef = useRef<HTMLInputElement>(null);
 
@@ -200,7 +205,6 @@ export function BillForm({
 
       {isFatura ? (
         <div className="space-y-4">
-          <input type="hidden" name="description" value={faturaName} />
           <input type="hidden" name="card_bank" value={bank.trim()} />
           <input type="hidden" name="card_owner" value={owner} />
           <div>
@@ -267,12 +271,33 @@ export function BillForm({
               </div>
             </div>
           )}
-          {faturaName && (
-            <p className="text-xs text-muted">
-              Vai aparecer como{" "}
-              <span className="font-medium text-soft">{faturaName}</span>
-            </p>
-          )}
+          <div>
+            <label htmlFor="fatura_name" className={labelClass}>
+              Nome
+            </label>
+            <input
+              id="fatura_name"
+              name="description"
+              required
+              maxLength={120}
+              value={nameTouched ? description : faturaName}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                setNameTouched(true);
+              }}
+              placeholder="Escolha o banco ou digite o nome"
+              className={inputClass}
+            />
+            {nameTouched && faturaName && description.trim() !== faturaName && (
+              <button
+                type="button"
+                onClick={() => setDescription(faturaName)}
+                className="mt-2 rounded-full border border-dashed border-line px-3 py-1.5 text-xs text-muted"
+              >
+                Usar: {faturaName}
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <div>
