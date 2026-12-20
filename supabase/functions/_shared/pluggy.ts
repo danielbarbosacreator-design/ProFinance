@@ -55,10 +55,32 @@ export async function syncLink(link: Link) {
 
   const since = new Date(Date.now() - DAYS * 86_400_000).toISOString().slice(0, 10);
   const seen: string[] = [];
+  const done: string[] = [];
+  const errors: string[] = [];
   let accounts = 0;
   let txs = 0;
 
+  // Um banco com problema não impede os outros de atualizar.
   for (const itemId of items) {
+    try {
+      const r = await syncItem(itemId);
+      accounts += r.accounts;
+      txs += r.txs;
+      done.push(itemId);
+    } catch (e) {
+      errors.push(e instanceof Error ? e.message : "erro");
+    }
+  }
+
+  if (!done.length) throw new Error(errors[0] ?? "erro");
+  // contas que sumiram das conexões que atualizaram saem do app
+  await sql`delete from public.bank_accounts where owner_id = ${link.user_id} and item_id = any(${done}) and pluggy_account_id <> all(${seen})`;
+  await sql`update private.pluggy_links set last_sync_at = now(), last_error = ${errors[0]?.slice(0, 120) ?? null} where user_id = ${link.user_id}`;
+  return { accounts, transactions: txs, failed: errors.length };
+
+  async function syncItem(itemId: string) {
+    let accounts = 0;
+    let txs = 0;
     const item = await get(`/items/${itemId}`, apiKey);
     const institution: string = item?.connector?.name ?? "Banco";
     const accs = (await get(`/accounts?itemId=${itemId}`, apiKey)).results ?? [];
@@ -99,8 +121,10 @@ export async function syncLink(link: Link) {
       seen.push(a.id);
       accounts++;
 
-      for (let page = 1; page <= 5; page++) {
-        const r = await get(`/transactions?accountId=${a.id}&from=${since}&pageSize=500&page=${page}`, apiKey);
+      // GET /v2/transactions (por cursor): a lista por página antiga foi desligada (410).
+      let path: string | null = `/v2/transactions?accountId=${a.id}&dateFrom=${since}`;
+      for (let page = 0; path && page < 10; page++) {
+        const r = await get(path, apiKey);
         const rows = (r.results ?? [])
           .filter((t: { id?: string; date?: string }) => t.id && day(t.date))
           .map((t: { id: string; date: string; description?: string; amount?: number; type?: string; category?: string }) => ({
@@ -122,15 +146,12 @@ export async function syncLink(link: Link) {
               amount_cents = excluded.amount_cents, direction = excluded.direction, category = excluded.category`;
           txs += rows.length;
         }
-        if (page >= (r.totalPages ?? 1)) break;
+        const next = typeof r.next === "string" && r.next.startsWith("?") ? r.next : null;
+        path = next ? `/v2/transactions${next}` : null;
       }
     }
+    return { accounts, txs };
   }
-
-  // contas que sumiram dessas conexões saem do app
-  await sql`delete from public.bank_accounts where owner_id = ${link.user_id} and item_id = any(${items}) and pluggy_account_id <> all(${seen})`;
-  await sql`update private.pluggy_links set last_sync_at = now(), last_error = null where user_id = ${link.user_id}`;
-  return { accounts, transactions: txs };
 }
 
 export async function syncSafely(link: Link) {

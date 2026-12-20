@@ -353,7 +353,7 @@ function CardItem({ card, owner, today }: { card: CardView; owner: string | null
         <p className="mt-3 text-sm">
           <span className="text-muted">Última fatura </span>
           <span className="money font-semibold">{formatBRL(card.billCents)}</span>
-          {due && <span className="text-muted"> · {due < today ? "venceu" : due === today ? "vence hoje" : "vence"} {due === today ? "" : shortDate(due)}</span>}
+          {due && <span className="text-muted"> · {due === today ? "vence hoje" : `${due < today ? "vencimento" : "vence"} ${shortDate(due)}`}</span>}
         </p>
       )}
 
