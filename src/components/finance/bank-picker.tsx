@@ -49,24 +49,34 @@ function Dot({ bank }: { bank: string }) {
 export function BankPicker({
   value,
   onChange,
+  suggested = [],
 }: {
   value: string;
   onChange: (bank: string) => void;
+  /** Bancos que a pessoa já usa: aparecem primeiro na lista curta. */
+  suggested?: string[];
 }) {
   const [searching, setSearching] = useState(!value);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const all = useMemo(() => {
+    const seen = new Set<string>();
+    return [...suggested, ...BANKS].filter((b) => {
+      const k = normalize(b);
+      if (!k || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }, [suggested]);
   const q = normalize(query);
   const results = useMemo(
     () =>
-      q
-        ? BANKS.filter((b) => normalize(b).includes(q))
-        : BANKS.slice(0, POPULAR),
-    [q],
+      q ? all.filter((b) => normalize(b).includes(q)) : all.slice(0, POPULAR),
+    [q, all],
   );
   const typed = query.trim();
-  const exact = BANKS.some((b) => normalize(b) === q);
+  const exact = all.some((b) => normalize(b) === q);
 
   function pick(bank: string) {
     onChange(bank);
