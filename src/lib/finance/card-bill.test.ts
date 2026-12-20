@@ -260,3 +260,56 @@ describe("prints reais do app do Sicredi", () => {
     });
   });
 });
+
+// Texto como o OCR devolve as telas do app do Santander (valores trocados).
+describe("prints reais do app do Santander", () => {
+  const today = "2026-12-20";
+  it("início: saldo negativo; 'Saldo + limite' não é o saldo", () => {
+    const r = readScreen(
+      [
+        "Santander Outros Bancos",
+        "Saldo Total O)",
+        "-R$ 3.000,00",
+        "Saldo + limite R$ 0,00",
+        "Minhas contas",
+        "Total -R$ 3.000,00",
+      ].join("\n"),
+      today,
+    );
+    expect(r).toMatchObject({
+      kind: "bank",
+      bank: "Santander",
+      balanceCents: -300000,
+    });
+  });
+  it("cartão: valor da fatura e disponível em duas colunas, vencimento com 'melhor data' ao lado", () => {
+    const r = readScreen(
+      [
+        "Santander Outros Bancos",
+        "Meus cartões",
+        "FATURA FECHADA |",
+        "Crédito ...0000 | Titular",
+        "SANTANDER ELITE VISA >",
+        "Vence: 20/12/2026 / Melhor data: 14/01/2027",
+        "Valor da fatura Disponível",
+        "R$ 4.100,00 R$ 0,00 |",
+      ].join("\n"),
+      today,
+    );
+    expect(r).toMatchObject({
+      kind: "credit",
+      bank: "Santander",
+      amountCents: 410000,
+      dueDate: "2026-12-20",
+      freeCents: 0,
+      closeDate: null,
+    });
+  });
+  it("traço que separa texto e valor não vira negativo", () => {
+    const r = readScreen(
+      ["Saldo em conta", "Conta corrente - R$ 326,56"].join("\n"),
+      today,
+    );
+    expect(r.balanceCents).toBe(32656);
+  });
+});

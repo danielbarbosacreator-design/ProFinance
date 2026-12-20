@@ -221,7 +221,7 @@ async function Cards({
               {s.hasCash ? (
                 <AnimatedMoney
                   cents={s.cashCents}
-                  className="money mt-1.5 block truncate text-[22px] font-semibold leading-none"
+                  className={`money mt-1.5 block truncate text-[22px] font-semibold leading-none ${s.cashCents < 0 ? "text-late-ink" : ""}`}
                 />
               ) : (
                 <p className="mt-1.5 text-[22px] font-semibold leading-none text-muted">

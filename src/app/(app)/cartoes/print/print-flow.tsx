@@ -429,20 +429,11 @@ export function PrintFlow({
       )}
 
       {account && kind === "both" && (
-        <div>
-          <label htmlFor="balance" className={labelClass}>
-            Saldo em conta
-          </label>
-          <input
-            id="balance"
-            name="balance"
-            inputMode="decimal"
-            placeholder="0,00"
-            value={balance}
-            onChange={(e) => setBalance(e.target.value)}
-            className={`${inputClass} money`}
-          />
-        </div>
+        <BalanceField
+          label="Saldo em conta"
+          value={balance}
+          onChange={setBalance}
+        />
       )}
 
       {credit ? (
@@ -554,21 +545,12 @@ export function PrintFlow({
           )}
         </>
       ) : (
-        <div>
-          <label htmlFor="balance" className={labelClass}>
-            Saldo
-          </label>
-          <input
-            id="balance"
-            name="balance"
-            inputMode="decimal"
-            required
-            placeholder="0,00"
-            value={balance}
-            onChange={(e) => setBalance(e.target.value)}
-            className={`${inputClass} money`}
-          />
-        </div>
+        <BalanceField
+          label="Saldo"
+          value={balance}
+          onChange={setBalance}
+          required
+        />
       )}
 
       <p className="text-xs text-muted">
@@ -617,5 +599,51 @@ export function PrintFlow({
         </button>
       )}
     </form>
+  );
+}
+
+/** Saldo da conta: pode ser negativo (cheque especial). O teclado numérico do iPhone não tem menos: botão troca o sinal. */
+function BalanceField({
+  label,
+  value,
+  onChange,
+  required = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  required?: boolean;
+}) {
+  const neg = value.trim().startsWith("-");
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor="balance" className={labelClass}>
+          {label}
+        </label>
+        <button
+          type="button"
+          aria-pressed={neg}
+          onClick={() =>
+            onChange(
+              neg ? value.trim().replace(/^-\s*/, "") : `-${value.trim()}`,
+            )
+          }
+          className={`mb-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${neg ? "border-late/50 bg-late-soft text-late-ink" : "border-line text-muted"}`}
+        >
+          {neg ? "Negativo" : "Está negativo?"}
+        </button>
+      </div>
+      <input
+        id="balance"
+        name="balance"
+        inputMode="decimal"
+        required={required}
+        placeholder="0,00"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={`${inputClass} money ${neg ? "text-late-ink" : ""}`}
+      />
+    </div>
   );
 }

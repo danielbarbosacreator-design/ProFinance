@@ -51,14 +51,29 @@ const NOT_TOTAL =
 /** Linha que é só um valor (o número grande em destaque, com o rótulo embaixo). */
 const ONLY_MONEY = /^[<>\s-]*(?:R\$\s*)?-?\s?\d{1,3}(?:\.\d{3})*,\d{2}[<>\s]*$/;
 
-/** Valores da linha. Saldo e limite livre podem ser zero ("R$ 0,00"); fatura e candidatos não. */
-function amountsIn(line: string, zero = false): number[] {
-  return (line.match(MONEY) ?? [])
-    .map((m) =>
-      // O leitor da importação ignora zero; aqui "R$ 0,00" de saldo ou limite é informação.
-      zero && /^[^\d]*0,00$/.test(m.trim()) ? 0 : parseSignedAmount(m),
-    )
-    .filter((c): c is number => c !== null && (zero ? c >= 0 : c > 0));
+/**
+ * Valores da linha. "pos": fatura e candidatos (maior que zero). "zero": limite livre (pode ser R$ 0,00).
+ * "signed": saldo de conta (pode ser negativo, ex.: "-R$ 5.000,00" no cheque especial).
+ * Negativo só com o menos colado no valor ("-R$") ou sozinho no começo da linha ("- R$ 982,38");
+ * "Próximas faturas - R$ 326,56" é um separador, não um menos.
+ */
+function amountsIn(
+  line: string,
+  mode: "pos" | "zero" | "signed" = "pos",
+): number[] {
+  const out: number[] = [];
+  for (const m of line.matchAll(MONEY)) {
+    const raw = m[0].trim();
+    const before = line.slice(0, m.index);
+    const minus =
+      /^[-−]/.test(raw) || /[-−]$/.test(before) || /^\s*[-−]\s*$/.test(before);
+    const digits = raw.replace(/^[-−]\s*/, "");
+    let c = /^[^\d]*0,00$/.test(digits) ? 0 : parseSignedAmount(digits);
+    if (c === null) continue;
+    if (minus) c = -Math.abs(c);
+    if (mode === "pos" ? c > 0 : mode === "zero" ? c >= 0 : true) out.push(c);
+  }
+  return out;
 }
 
 /**
@@ -69,17 +84,17 @@ function amountNear(
   lines: string[],
   norm: string[],
   i: number,
-  zero = false,
+  mode: "pos" | "zero" | "signed" = "pos",
 ): number | null {
-  const own = amountsIn(lines[i], zero);
+  const own = amountsIn(lines[i], mode);
   if (own.length) return own[0];
   if (i > 0 && ONLY_MONEY.test(lines[i - 1])) {
-    const above = amountsIn(lines[i - 1], zero);
+    const above = amountsIn(lines[i - 1], mode);
     if (above.length) return above[0];
   }
   for (let j = i + 1; j <= Math.min(i + 2, lines.length - 1); j++) {
     if (NOT_TOTAL.test(norm[j])) continue;
-    const a = amountsIn(lines[j], zero);
+    const a = amountsIn(lines[j], mode);
     if (a.length) return a[0];
   }
   return null;
@@ -215,7 +230,18 @@ export function readCardBill(text: string, today: string): CardBillRead {
       l.includes("disponivel para compras") ||
       l.includes("disponivel para uso"),
   );
-  if (fi >= 0) freeCents = amountNear(lines, norm, fi, true);
+  // Duas colunas: "Valor da fatura   Disponível" com os dois valores na linha de baixo (Santander).
+  const two = norm.findIndex(
+    (l, i) =>
+      /fatura/.test(l) &&
+      /\bdisponivel\b/.test(l) &&
+      l.indexOf("fatura") < l.indexOf("disponivel") &&
+      amountsIn(lines[i], "zero").length === 0,
+  );
+  const pair =
+    two >= 0 && lines[two + 1] ? amountsIn(lines[two + 1], "zero") : [];
+  if (fi >= 0) freeCents = amountNear(lines, norm, fi, "zero");
+  else if (pair.length >= 2) freeCents = pair[1];
   else if (norm.some((l) => /utilizou todo (o )?seu limite/.test(l)))
     freeCents = 0; // o próprio banco diz que não sobrou limite
   else if (/fatura|limite/.test(norm.join(" "))) {
@@ -224,9 +250,9 @@ export function readCardBill(text: string, today: string): CardBillRead {
       (l, i) =>
         /\bdisponivel\b/.test(l) &&
         !/saldo/.test(l) &&
-        amountsIn(lines[i], true).length > 0,
+        amountsIn(lines[i], "zero").length > 0,
     );
-    if (k >= 0) freeCents = amountsIn(lines[k], true)[0];
+    if (k >= 0) freeCents = amountsIn(lines[k], "zero")[0];
   }
 
   let dueDate: string | null = billDue;
@@ -301,10 +327,10 @@ function labeled(
   lines: string[],
   norm: string[],
   test: (l: string) => boolean,
-  zero = false,
+  mode: "pos" | "zero" | "signed" = "pos",
 ): number | null {
   const i = norm.findIndex(test);
-  return i >= 0 ? amountNear(lines, norm, i, zero) : null;
+  return i >= 0 ? amountNear(lines, norm, i, mode) : null;
 }
 
 /**
@@ -352,14 +378,14 @@ export function readScreen(text: string, today: string): ScreenRead {
       lines,
       norm,
       (l) => /saldo (disponivel|em conta|atual|final|total)/.test(l),
-      true,
+      "signed",
     ) ??
     (kind === "bank"
       ? labeled(
           lines,
           norm,
           (l) => /^saldo\b/.test(l) && !/anterior/.test(l),
-          true,
+          "signed",
         )
       : null);
 

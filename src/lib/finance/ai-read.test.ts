@@ -58,6 +58,23 @@ describe("leitura do print por IA", () => {
     );
     expect(r).toMatchObject({ kind: "bank", bank: "Nubank", balanceCents: 0 });
   });
+  it("saldo negativo (cheque especial) é saldo negativo", () => {
+    const r = fromAi(
+      {
+        banco: "Santander",
+        saldo_conta: -5000,
+        limite_disponivel: null,
+        limite_total: null,
+        faturas: [],
+      },
+      T,
+    );
+    expect(r).toMatchObject({
+      kind: "bank",
+      bank: "Santander",
+      balanceCents: -500000,
+    });
+  });
   it("só fatura paga: nada a pagar", () => {
     const r = fromAi(
       {
@@ -82,9 +99,9 @@ describe("leitura do print por IA", () => {
     const r = fromAi(
       {
         banco: "  ",
-        saldo_conta: -5,
+        saldo_conta: null,
         limite_disponivel: "100",
-        limite_total: 1300,
+        limite_total: -1300,
         faturas: [
           {
             valor: 774.54,
@@ -100,7 +117,7 @@ describe("leitura do print por IA", () => {
       bank: null,
       balanceCents: null,
       freeCents: null,
-      limitCents: 130000,
+      limitCents: null,
       amountCents: 77454,
       dueDate: null,
       closeDate: null,

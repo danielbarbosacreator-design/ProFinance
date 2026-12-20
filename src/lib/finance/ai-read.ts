@@ -20,7 +20,7 @@ export const PRINT_TOOL = {
       saldo_conta: {
         type: ["number", "null"],
         description:
-          "Saldo da conta em reais, com ponto decimal (ex.: 214.43). 0 se a tela mostrar R$ 0,00. null se não houver saldo de conta na tela.",
+          "Saldo da conta em reais, com ponto decimal (ex.: 214.43). Negativo se a tela mostrar menos (ex.: -R$ 5.000,00 vira -5000). 0 se mostrar R$ 0,00. 'Saldo + limite' não é o saldo. null se não houver saldo de conta na tela.",
       },
       limite_disponivel: {
         type: ["number", "null"],
@@ -83,10 +83,11 @@ export function printPrompt(today: string) {
 
 const MAX = 100_000_000_00; // R$ 100 milhões, em centavos
 
-function cents(v: unknown): number | null {
-  if (typeof v !== "number" || !Number.isFinite(v) || v < 0) return null;
+function cents(v: unknown, signed = false): number | null {
+  if (typeof v !== "number" || !Number.isFinite(v) || (v < 0 && !signed))
+    return null;
   const c = Math.round(v * 100);
-  return c <= MAX ? c : null;
+  return Math.abs(c) <= MAX ? c : null;
 }
 
 function date(v: unknown, today: string): string | null {
@@ -119,7 +120,7 @@ export function fromAi(input: unknown, today: string): ScreenRead | null {
     }));
   const best = pickBlock(blocks, today);
   const onlyPaid = !best && blocks.some((b) => b.paid && b.amount !== null);
-  const balanceCents = cents(o.saldo_conta);
+  const balanceCents = cents(o.saldo_conta, true); // saldo pode ser negativo (cheque especial)
   const freeCents = cents(o.limite_disponivel);
   const limitCents = cents(o.limite_total) || null;
   const card =
