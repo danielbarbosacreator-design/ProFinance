@@ -25,11 +25,13 @@ export function CardFace({ card, owner, large = false }: { card: CardView; owner
         {owner && <span className="shrink-0 rounded-full bg-black/25 px-2.5 py-1 text-xs font-semibold">{owner}</span>}
       </div>
 
-      <span
-        aria-hidden="true"
-        className="absolute left-[18px] top-[72px] h-[25px] w-[34px] rounded-md"
-        style={{ background: "linear-gradient(135deg, rgb(255 255 255 / 0.45), rgb(255 255 255 / 0.15))" }}
-      />
+      {large && (
+        <span
+          aria-hidden="true"
+          className="absolute left-[18px] top-[72px] h-[25px] w-[34px] rounded-md"
+          style={{ background: "linear-gradient(135deg, rgb(255 255 255 / 0.45), rgb(255 255 255 / 0.15))" }}
+        />
+      )}
 
       <div className="absolute inset-x-[18px] bottom-4">
         <div className="flex items-end justify-between gap-3">

@@ -134,6 +134,18 @@ export function cardCycle(card: Pick<BankAccount, "closeDay" | "billDueDate">, t
   return purchaseCycle(today, card.closeDay, Number(card.billDueDate.slice(8, 10)));
 }
 
+/**
+ * Fatura atual: com o dia de fechamento, é a soma das compras desde o último fechamento
+ * (calculada dos registros). Sem ele, fica o saldo que o banco informa para o cartão.
+ */
+export function currentBill(card: BankAccount, txs: BankTx[], cycle: Cycle | null): { cents: number | null; fromPurchases: boolean } {
+  if (!cycle) return { cents: card.balanceCents, fromPurchases: false };
+  const cents = txs
+    .filter((t) => t.accountId === card.id && t.direction === "out" && t.occurredOn >= cycle.openedOn)
+    .reduce((s, t) => s + t.amountCents, 0);
+  return { cents, fromPurchases: true };
+}
+
 /** "Pra comprar hoje": o cartão com limite livre que empurra o pagamento para mais longe. */
 export function bestCardToday<T extends BankAccount>(cards: T[], today: string): { card: T; cycle: Cycle } | null {
   let best: { card: T; cycle: Cycle } | null = null;

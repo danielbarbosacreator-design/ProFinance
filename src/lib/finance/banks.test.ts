@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankSummary, bestCardToday, billPayment, cardCycle, cardPurchasesInMonth, cardTheme, cardView, installment, oldestDataAt, parseItemIds, purchaseCycle, withoutInstallment, syncErrorMessage, type BankAccount, type BankTx } from "./banks";
+import { bankSummary, bestCardToday, billPayment, cardCycle, currentBill, cardPurchasesInMonth, cardTheme, cardView, installment, oldestDataAt, parseItemIds, purchaseCycle, withoutInstallment, syncErrorMessage, type BankAccount, type BankTx } from "./banks";
 
 const base: BankAccount = {
   id: "a",
@@ -169,5 +169,17 @@ describe("cardTheme", () => {
   it("cor clara pede texto escuro; sem cor fica grafite", () => {
     expect(cardTheme("#f5e663").ink).toBe("#0b0b0c");
     expect(cardTheme(null).background).toContain("#34343a");
+  });
+});
+
+describe("currentBill", () => {
+  const out = (over: Partial<BankTx>): BankTx => ({ id: "x", accountId: "a", ownerId: "u1", occurredOn: "2026-12-10", description: "Loja", amountCents: 1000, direction: "out", ...over });
+  it("com fechamento: soma as compras desde o último fechamento (sem pagamentos)", () => {
+    const cycle = purchaseCycle("2026-12-19", 10, 17);
+    const r = currentBill(base, [out({}), out({ occurredOn: "2026-12-18", amountCents: 5999 }), out({ occurredOn: "2026-12-09" }), out({ direction: "in", amountCents: 69963 }), out({ accountId: "outro" })], cycle);
+    expect(r).toEqual({ cents: 6999, fromPurchases: true });
+  });
+  it("sem fechamento: usa o saldo que o banco manda", () => {
+    expect(currentBill({ ...base, balanceCents: 65121 }, [], null)).toEqual({ cents: 65121, fromPurchases: false });
   });
 });

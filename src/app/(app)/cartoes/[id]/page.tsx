@@ -7,7 +7,7 @@ import { PageTransition } from "@/components/motion/page-transition";
 import { getHousehold, requireUser } from "@/lib/data";
 import { shortDate, todayISO } from "@/lib/dates";
 import { getBankAccount, getBankTxs } from "@/lib/finance/bank-data";
-import { addDays, billPayment, cardCycle, cardView, installment, isUuid } from "@/lib/finance/banks";
+import { addDays, billPayment, cardCycle, cardView, currentBill, installment, isUuid } from "@/lib/finance/banks";
 import { formatBRL } from "@/lib/money";
 import { TxRow, firstName } from "../parts";
 import { CloseDayForm } from "./close-day-form";
@@ -45,6 +45,7 @@ async function CardDetail({ params }: { params: PageProps<"/cartoes/[id]">["para
   const owner = household.members.length > 1 ? firstName(household.members.find((m) => m.userId === card.ownerId)?.name ?? "") || null : null;
   const cycle = cardCycle(card, today);
   const paid = billPayment(card, txs);
+  const bill = currentBill(card, txs, cycle);
   const since = cycle ? cycle.openedOn : addDays(today, -30);
   const buys = txs.filter((t) => t.direction === "out" && t.occurredOn >= since);
   const buysTotal = buys.reduce((s, t) => s + t.amountCents, 0);
@@ -60,7 +61,7 @@ async function CardDetail({ params }: { params: PageProps<"/cartoes/[id]">["para
       </div>
 
       <div className="mt-4 grid grid-cols-3 gap-2">
-        <Tile label="Fatura atual" value={card.balanceCents === null ? "—" : formatBRL(card.balanceCents)} />
+        <Tile label={bill.fromPurchases ? "Fatura atual" : "Saldo no banco"} value={bill.cents === null ? "—" : formatBRL(bill.cents)} />
         <Tile label="Fecha" value={cycle ? shortDate(cycle.closesOn) : "—"} />
         <Tile label="Vence" value={cycle ? shortDate(cycle.dueOn) : "—"} />
       </div>

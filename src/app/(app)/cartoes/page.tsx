@@ -8,7 +8,7 @@ import { PageTransition } from "@/components/motion/page-transition";
 import { getHousehold, requireUser } from "@/lib/data";
 import { shortDate, todayISO } from "@/lib/dates";
 import { getBankAccounts, getBankTxs, getLinkStatus } from "@/lib/finance/bank-data";
-import { addDays, bankSummary, bestCardToday, cardCycle, cardTheme, oldestDataAt, syncErrorMessage, type BankTx, type CardView } from "@/lib/finance/banks";
+import { addDays, bankSummary, bestCardToday, cardCycle, cardTheme, currentBill, oldestDataAt, syncErrorMessage, type BankTx, type CardView } from "@/lib/finance/banks";
 import { formatBRL } from "@/lib/money";
 import { ConnectForm } from "./connect-form";
 import { CartIcon, LastBill, TxRow, firstName, syncedLabel } from "./parts";
@@ -267,14 +267,15 @@ function HowTo() {
 
 function CardItem({ card, owner, today, txs }: { card: CardView; owner: string | null; today: string; txs: BankTx[] }) {
   const cycle = cardCycle(card, today);
+  const bill = currentBill(card, txs, cycle);
   return (
     <li>
       <Link href={`/cartoes/${card.id}`} className="press block rounded-[26px] border border-veil/[0.07] bg-card p-2">
         <CardFace card={card} owner={owner} />
         <div className="grid grid-cols-2 gap-2 px-2.5 pb-1.5 pt-3">
           <span className="min-w-0">
-            <span className="block text-[11px] text-muted">{cycle ? `Fatura atual · fecha ${shortDate(cycle.closesOn)}` : "Fatura atual"}</span>
-            <span className="money mt-0.5 block text-base font-semibold">{card.balanceCents === null ? "—" : formatBRL(card.balanceCents)}</span>
+            <span className="block text-[11px] text-muted">{cycle ? `Fatura atual · fecha ${shortDate(cycle.closesOn)}` : "Saldo do cartão no banco"}</span>
+            <span className="money mt-0.5 block text-base font-semibold">{bill.cents === null ? "—" : formatBRL(bill.cents)}</span>
           </span>
           <span className="min-w-0 text-right">
             <LastBill card={card} txs={txs} today={today} />
