@@ -278,7 +278,6 @@ export async function saveFromPrint(
   }
   const also = savedBalance ? " e saldo da conta" : "";
 
-
   const row: Record<string, unknown> = {
     owner_id: ownerId,
     institution,

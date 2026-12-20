@@ -91,7 +91,7 @@ const PDF_LABELS = TOTAL_LABELS.slice(0, 5);
 const BLOCK =
   /fatura fechada|fatura atual|fatura aberta|fatura em aberto|proxima fatura(?!s)/;
 
-type BillBlock = {
+export type BillBlock = {
   amount: number | null;
   due: string | null;
   close: string | null;
@@ -131,7 +131,10 @@ function billBlocks(
  * Qual fatura importa: a próxima a pagar (não paga, vencimento a partir de hoje, a mais próxima);
  * sem vencimento na tela, a primeira não paga (ex.: "Fatura atual" do Nubank).
  */
-function pickBlock(blocks: BillBlock[], today: string): BillBlock | null {
+export function pickBlock(
+  blocks: BillBlock[],
+  today: string,
+): BillBlock | null {
   const open = blocks.filter((b) => b.amount !== null && !b.paid);
   const ahead = open
     .filter((b) => b.due && b.due >= today)

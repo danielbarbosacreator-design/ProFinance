@@ -10,12 +10,14 @@ import {
   labelClass,
 } from "@/components/ui";
 import { sameBank } from "@/lib/finance/bank-colors";
-import { readScreen } from "@/lib/finance/card-bill";
+import { readScreen, type ScreenRead } from "@/lib/finance/card-bill";
 import { fillDue, mergeReads, type PrintRead } from "@/lib/finance/print-merge";
 import { readImageText } from "@/lib/import/ocr";
+import { shrinkImage } from "@/lib/import/shrink";
 import { PdfPasswordError, readPdfText } from "@/lib/import/pdf";
 import { centsToInput } from "@/lib/money";
 import { saveFromPrint, type FormState } from "../actions";
+import { readPrintWithAi } from "../ai-read";
 import { PrintGuide } from "../print-guide";
 
 type Existing = {
@@ -39,6 +41,7 @@ export function PrintFlow({
   existing,
   startManual,
   startKind,
+  aiOn,
 }: {
   today: string;
   members: { id: string; name: string }[];
@@ -47,6 +50,8 @@ export function PrintFlow({
   existing: Existing[];
   startManual: boolean;
   startKind: "credit" | "bank";
+  /** Leitura com IA ligada no servidor (só o sim/não; a chave nunca vem para o app). */
+  aiOn: boolean;
 }) {
   const [step, setStep] = useState<"pick" | "check" | "done">(
     startManual ? "check" : "pick",
@@ -67,6 +72,8 @@ export function PrintFlow({
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const aiOff = useRef(!aiOn);
+  const [viaAi, setViaAi] = useState(false);
 
   const [kind, setKind] = useState<"credit" | "bank" | "both">(startKind);
   const [bank, setBank] = useState("");
@@ -123,17 +130,26 @@ export function PrintFlow({
       file.type === "application/pdf" ||
       file.name.toLowerCase().endsWith(".pdf");
     try {
-      let text: string;
-      if (pdf) {
-        setBusy(`Lendo ${label}…`);
-        text = await readPdfText(file);
-      } else {
-        setBusy(`Lendo ${label}…`);
-        text = await readImageText(file, (p) =>
-          setBusy(`Lendo ${label}… ${Math.round(p * 100)}%`),
-        );
+      setBusy(`Lendo ${label}…`);
+      let r: ScreenRead | null = null;
+      if (!pdf && !aiOff.current) {
+        // IA primeiro: entende a tela de qualquer banco. Sem chave ou com erro, lê no celular.
+        const ai = await shrinkImage(file)
+          .then(readPrintWithAi)
+          .catch(() => ({ ok: false as const, off: false }));
+        if (ai.ok) {
+          r = ai.read;
+          setViaAi(true);
+        } else if (ai.off) aiOff.current = true;
       }
-      const r = readScreen(text, today);
+      if (!r) {
+        const text = pdf
+          ? await readPdfText(file)
+          : await readImageText(file, (p) =>
+              setBusy(`Lendo ${label}… ${Math.round(p * 100)}%`),
+            );
+        r = readScreen(text, today);
+      }
       const k =
         r.kind ??
         (r.balanceCents !== null && r.amountCents === null ? "bank" : "credit");
@@ -198,17 +214,29 @@ export function PrintFlow({
   async function readFiles(files: File[]) {
     setNote(null);
     try {
-      const reads: PrintRead[] = [];
-      for (let i = 0; i < files.length; i++) {
-        const label =
-          files.length > 1
-            ? `${i + 1} de ${files.length}`
-            : files[i].type === "application/pdf" ||
-                files[i].name.toLowerCase().endsWith(".pdf")
-              ? "o PDF"
-              : "o print";
-        reads.push(...(await parse(files[i], label)));
-      }
+      setViaAi(false);
+      const label = (i: number) =>
+        files.length > 1
+          ? `${i + 1} de ${files.length}`
+          : files[i].type === "application/pdf" ||
+              files[i].name.toLowerCase().endsWith(".pdf")
+            ? "o PDF"
+            : "o print";
+      // O primeiro sozinho (descobre se a IA está ligada); com IA, os outros 3 por vez.
+      // Sem IA, um por vez: a leitura no celular é pesada.
+      const results: PrintRead[][] = new Array(files.length);
+      results[0] = await parse(files[0], label(0));
+      let cursor = 1;
+      const worker = async () => {
+        while (cursor < files.length) {
+          const i = cursor++;
+          results[i] = await parse(files[i], label(i));
+        }
+      };
+      await Promise.all(
+        Array.from({ length: aiOff.current ? 1 : 3 }, () => worker()),
+      );
+      const reads = results.flat();
       const all = mergeReads(reads, today).map((r) =>
         fillDue(r, find("credit", r.bank)?.dueDay ?? null, today),
       );
@@ -255,6 +283,11 @@ export function PrintFlow({
       <div className="mt-6">
         {picker}
         <PrintGuide />
+        <p className="mt-3 text-xs text-muted">
+          {aiOn
+            ? "Os prints são lidos por IA (Anthropic) só para preencher os campos e não ficam guardados."
+            : "Os prints são lidos no seu celular e não ficam guardados."}
+        </p>
         <button
           type="button"
           disabled={!!busy}
@@ -340,6 +373,9 @@ export function PrintFlow({
           className={`rounded-2xl px-4 py-3 text-sm ${note.ok ? "bg-paid-soft text-paid-ink" : "bg-soon-soft text-soon-ink"}`}
         >
           {note.text}
+          {viaAi && (
+            <span className="mt-1 block text-xs opacity-80">Lido com IA.</span>
+          )}
         </p>
       )}
 

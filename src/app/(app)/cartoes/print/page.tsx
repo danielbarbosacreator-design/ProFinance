@@ -73,6 +73,7 @@ async function Print({
         }))}
         startManual={manual}
         startKind={sp.tipo === "conta" ? "bank" : "credit"}
+        aiOn={!!process.env.ANTHROPIC_API_KEY}
       />
     </>
   );
