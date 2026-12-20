@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { finalKey, normalize, parseCSV, parseDate, parseOFX, parseSignedAmount, parseTextList, placeItem, tableToItems } from "./parse";
+import { finalKey, normalize, parseCSV, parseSpoken, parseDate, parseOFX, parseSignedAmount, parseTextList, placeItem, tableToItems } from "./parse";
 
 const today = "2026-12-20";
 
@@ -148,5 +148,31 @@ describe("placeItem e finalKey", () => {
   });
   it("normalize tira acento e símbolos", () => {
     expect(normalize("Auto  Excelência!")).toBe("auto excelencia");
+  });
+});
+
+describe("parseSpoken (Falar)", () => {
+  it("frases do dia a dia", () => {
+    const items = parseSpoken("Inclua uma nova conta de luz de 238 reais dia 10. Recebi 5 mil do Pro Creator. Internet 99,90", today);
+    expect(items.map((i) => [i.description, i.amountCents, i.direction, i.day])).toEqual([
+      ["Luz", 23800, "payable", 10],
+      ["Pro Creator", 500000, "receivable", null],
+      ["Internet", 9990, "payable", null],
+    ]);
+  });
+  it("vírgula separa frases, mas não o decimal", () => {
+    const items = parseSpoken("despesa mercado 230,50, gasolina 150 reais", today);
+    expect(items.map((i) => [i.description, i.amountCents])).toEqual([
+      ["Mercado", 23050],
+      ["Gasolina", 15000],
+    ]);
+  });
+  it("'paguei' não cria conta paga sozinho: vem desmarcado", () => {
+    const [i] = parseSpoken("Paguei a conta de água de 80 reais", today);
+    expect(i).toMatchObject({ description: "Água", amountCents: 8000, off: "pago" });
+  });
+  it("parcela falada", () => {
+    const [i] = parseSpoken("Adicione notebook 450 reais parcela 4 de 10", today);
+    expect(i).toMatchObject({ description: "Notebook", amountCents: 45000, installment: { n: 4, of: 10 } });
   });
 });

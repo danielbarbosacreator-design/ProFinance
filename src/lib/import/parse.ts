@@ -21,7 +21,7 @@ export type DraftItem = {
   /** extrato: data em que aconteceu (vira pagamento/recebimento nessa data) */
   paidOn: string | null;
   /** começa desmarcado (sem valor, linha estranha ou movimento entre contas) */
-  off?: "sem_valor" | "interno";
+  off?: "sem_valor" | "interno" | "pago";
 };
 
 export function normalize(s: string): string {
@@ -412,4 +412,49 @@ export function placeItem(item: DraftItem, chosenMonth: string): { referenceMont
 /** Chave final: itens sem data levam o mês (a mesma linha em outro mês é outra conta). */
 export function finalKey(item: DraftItem, referenceMonth: string): string {
   return (item.date || item.paidOn ? item.key : `${item.key}:${referenceMonth.slice(0, 7)}`).slice(0, 240);
+}
+
+// ---------- fala (voz → texto) ----------
+
+const SAY_IN = /\b(recebi|receber|entrada|entrou|ganhei|sal[aá]rio|faturei|me pagou|pagou pra mim|pix recebido)\b/i;
+const SAY_PAID = /\b(paguei|j[aá] paguei|foi paga|t[aá] paga|est[aá] paga|quitei)\b/i;
+const SAY_FILLER =
+  /\b(inclua|incluir|inclui|adicion[ae]r?|adicione|lan[cç]ar|lan[cç]a|lance|coloca(r)?|coloque|cadastr[ae]r?|registr[ae]r?|anota(r)?|anote|cria(r)?|crie|bota(r)?|bote|tem|uma|um|nova|novo|por favor)\b/gi;
+const SAY_KIND = /\b(despesa|conta|gasto|entrada|recebi|receber|entrou|ganhei|faturei|paguei|quitei)\b/gi;
+const EDGE_STOP = /^(de|do|da|dos|das|no|na|o|a|pra|para|com|e)\s+|\s+(de|do|da|no|na|em|pra|para|com|e)$/i;
+
+/**
+ * Frases faladas → itens. Uma conta ou entrada por frase:
+ * "Inclua uma nova conta de luz de 238 reais dia 10." "Recebi 5 mil do Pro Creator."
+ */
+export function parseSpoken(text: string, today: string): DraftItem[] {
+  const sentences = text
+    .split(/[.;!?\n]+\s*|,\s+(?=\p{L})/u)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const items: DraftItem[] = [];
+  for (const sentence of sentences) {
+    const income = SAY_IN.test(sentence);
+    const paid = SAY_PAID.test(sentence);
+    const line = ` ${sentence} `
+      .replace(/\b(?:parcela|presta[cç][aã]o)\s+(\d{1,2})\s+(?:de|do|\/)\s+(\d{1,2})\b/gi, " $1/$2 ")
+      .replace(SAY_FILLER, " ")
+      .replace(SAY_KIND, " ")
+      .replace(/\b(reais|real|conto|contos)\b/gi, " ")
+      .replace(/\s(de|do|da|no|na|em)\s+(?=(R\$\s*)?\d)/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    for (const it of parseTextList(`${income ? "+ " : ""}${line}`, today)) {
+      let desc = it.description;
+      for (let i = 0; i < 3; i++) desc = desc.replace(EDGE_STOP, "").trim();
+      if (!desc) continue;
+      items.push({
+        ...it,
+        description: desc.charAt(0).toUpperCase() + desc.slice(1),
+        notes: sentence.slice(0, 500),
+        off: paid ? "pago" : it.off,
+      });
+    }
+  }
+  return items;
 }

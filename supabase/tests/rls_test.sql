@@ -251,3 +251,32 @@ set role authenticated;
 select pg_temp.expect_error($q$ select public.import_bills((select id from env_a), '[{"key":"imp:x","direction":"payable","description":"a","reference_month":"2026-12-01"}]') $q$, 'invalid_environment');
 reset role;
 \echo 'OK: importação sem duplicar e isolada por espaço'
+
+-- pagamento visto no banco: confirma com data e valor do banco; não reutiliza; outro espaço não alcança
+insert into public.bank_transactions (household_id, owner_id, account_id, pluggy_tx_id, occurred_on, description, amount_cents, direction)
+select a.household_id, a.owner_id, a.id, 'tx-fatura-a', '2026-12-18', 'Pagamento recebido', 69963, 'in'
+from public.bank_accounts a where a.pluggy_account_id = 'card-teste-a';
+insert into public.bills (household_id, environment_id, direction, description, amount_cents, reference_month, due_date, created_by)
+select e.household_id, e.id, 'payable', 'F01 Banco Teste', null, '2026-12-01', '2026-12-17', '00000000-0000-0000-0000-00000000000a'
+from public.environments e where e.id = (select id from env_a);
+create temp table alvo_pag as
+  select (select id from public.bills where description = 'F01 Banco Teste') as bill,
+         (select id from public.bank_transactions where pluggy_tx_id = 'tx-fatura-a') as tx,
+         (select household_id from public.bills where description = 'F01 Banco Teste') as hh;
+grant select on alvo_pag to authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+set role authenticated;
+select pg_temp.expect_error($q$ select public.confirm_bank_payment((select bill from alvo_pag), (select tx from alvo_pag)) $q$, 'not_found');
+select pg_temp.expect_error($q$ insert into public.bank_match_dismissals (household_id, bill_id, bank_tx_id, created_by) values ((select hh from alvo_pag), (select bill from alvo_pag), (select tx from alvo_pag), '00000000-0000-0000-0000-00000000000c') $q$, 'row-level security');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+select public.confirm_bank_payment((select bill from alvo_pag), (select tx from alvo_pag));
+do $$ begin
+  assert (select status from public.bills where id = (select bill from alvo_pag)) = 'paid', 'FALHOU: não ficou paga';
+  assert (select amount_cents from public.bills where id = (select bill from alvo_pag)) = 69963, 'FALHOU: valor do banco';
+  assert (select paid_on from public.bill_payments where bank_tx_id = (select tx from alvo_pag)) = '2026-12-18', 'FALHOU: data do banco';
+end $$;
+select pg_temp.expect_error($q$ select public.confirm_bank_payment((select bill from alvo_pag), (select tx from alvo_pag)) $q$, 'bill_not_open');
+reset role;
+\echo 'OK: pagamentos vistos no banco confirmam com data do banco e ficam no espaço'

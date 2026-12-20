@@ -25,7 +25,7 @@ export default function ImportPage({ searchParams }: PageProps<"/importar">) {
 async function ImportBody({ searchParams }: { searchParams: PageProps<"/importar">["searchParams"] }) {
   const ctx = await loadContext(searchParams);
   const tipo = (await searchParams).tipo;
-  const kind: ImportKind = tipo === "planilha" || tipo === "extrato" ? tipo : "print";
+  const kind: ImportKind = tipo === "planilha" || tipo === "extrato" || tipo === "voz" ? tipo : "print";
   return (
     <Importer
       key={kind}

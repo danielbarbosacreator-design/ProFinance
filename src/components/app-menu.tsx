@@ -154,6 +154,23 @@ export function AppMenu() {
             <span className="font-semibold">Lançar conta</span>
           </Link>
         </div>
+        <Link
+          href="/importar?tipo=voz"
+          transitionTypes={["nav-forward"]}
+          onClick={close}
+          className="press mt-2.5 flex items-center gap-3 rounded-[22px] border border-veil/10 bg-veil/5 p-3.5"
+        >
+          <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-veil/10">
+            <Icon d="M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3" size={18} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Falar</span>
+            <span className="block text-xs text-muted">&quot;Conta de luz 238 reais dia 10&quot;</span>
+          </span>
+          <span className="text-muted" aria-hidden="true">
+            ›
+          </span>
+        </Link>
         <p className="mt-5 px-1 text-[13px] font-medium text-muted">Importar</p>
         <ul className="mt-2 space-y-2">
           {IMPORTS.map((i) => (

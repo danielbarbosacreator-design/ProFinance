@@ -279,3 +279,28 @@ export async function setBillAmount(_prev: ActionState, formData: FormData): Pro
   refresh();
   return { savedAt: Date.now() };
 }
+
+/** Pagamento visto no banco: marca paga/recebida com a data e o valor da movimentação. */
+export async function confirmBankPayment(billId: string, txId: string): Promise<{ error?: string }> {
+  await requireUser();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("confirm_bank_payment", { p_bill: billId, p_tx: txId });
+  refresh();
+  if (!error) return {};
+  if (error.message.includes("bill_not_open")) return { error: "Essa conta já não está em aberto." };
+  if (error.message.includes("tx_already_used")) return { error: "Esse pagamento já foi ligado a outra conta." };
+  return { error: "Não foi possível marcar agora. Tente de novo." };
+}
+
+/** "Não é essa": a sugestão não volta. */
+export async function dismissBankMatch(billId: string, txId: string): Promise<{ error?: string }> {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const { data: bill } = await supabase.from("bills").select("household_id").eq("id", billId).maybeSingle();
+  if (!bill) return { error: "Conta não encontrada." };
+  const { error } = await supabase
+    .from("bank_match_dismissals")
+    .insert({ household_id: bill.household_id, bill_id: billId, bank_tx_id: txId, created_by: user.id });
+  refresh();
+  return error && !error.message.includes("duplicate") ? { error: "Não foi possível agora." } : {};
+}

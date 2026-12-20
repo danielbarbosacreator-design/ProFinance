@@ -8,6 +8,7 @@ import { AnimatedMoney } from "@/components/motion/animated-money";
 import { Replay } from "@/components/motion/replay";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LinkPending } from "@/components/link-pending";
+import { getPaymentSuggestions } from "@/lib/finance/match-data";
 import { PageTransition } from "@/components/motion/page-transition";
 import { isOverdue, remainingCents, type Bill } from "@/lib/finance/calc";
 import { getBillsForMonth, getBusinessEntries, getOpenBills, loadContext, monthRange } from "@/lib/finance/data";
@@ -97,10 +98,14 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
   const { start, end } = monthRange(month);
   const ym = month.slice(0, 7);
 
-  const [monthBills, openBills, monthEntries] = await Promise.all([
+  const [monthBills, openBills, monthEntries, seenInBank] = await Promise.all([
     getBillsForMonth(month, null),
     getOpenBills(null),
     getBusinessEntries(start, end),
+    getPaymentSuggestions(
+      today,
+      household.members.map((m) => m.name),
+    ).catch(() => []),
   ]);
 
   const s = monthSummary(monthBills, monthEntries);
@@ -215,6 +220,30 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
           </a>
         </div>
       </section>
+
+      {/* Pagamentos que o banco já mostra: confirmar com um toque */}
+      {seenInBank.length > 0 && (
+        <Link
+          href="/contas/conferir"
+          transitionTypes={["nav-forward"]}
+          className="press rise relative flex items-center gap-3 overflow-hidden rounded-[20px] border border-paid/25 bg-paid-soft px-4 py-3.5"
+          style={{ "--d": "50ms" } as React.CSSProperties}
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-paid/20 text-paid-ink">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 12l5 5 9-10" />
+            </svg>
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">
+              {seenInBank.length} {seenInBank.length === 1 ? "pagamento visto no banco" : "pagamentos vistos no banco"}
+            </span>
+            <span className="block text-xs text-soft">Confirme para marcar as contas sem digitar</span>
+          </span>
+          <span className="text-sm font-semibold text-paid-ink">Conferir ›</span>
+          <LinkPending />
+        </Link>
+      )}
 
       {/* Aviso: contas sem valor deixam o resumo menor do que é */}
       {s.unknownOut + s.unknownIn > 0 && (
