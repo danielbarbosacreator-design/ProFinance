@@ -8,24 +8,8 @@ import {
   inputClass,
   labelClass,
 } from "@/components/ui";
-import { bankColor } from "@/lib/finance/bank-colors";
-import { cardTheme } from "@/lib/finance/banks";
+import { BankPicker } from "@/components/finance/bank-picker";
 import { centsToInput } from "@/lib/money";
-
-const BANKS = [
-  "Nubank",
-  "Itaú",
-  "Bradesco",
-  "Santander",
-  "Sicredi",
-  "Sicoob",
-  "Inter",
-  "C6",
-  "Caixa",
-  "Banco do Brasil",
-  "Mercado Pago",
-  "PicPay",
-];
 
 export type AccountFormValues = {
   id: string;
@@ -56,9 +40,7 @@ export function AccountForm({
 }) {
   const [state, action] = useActionState<FormState, FormData>(saveAccount, {});
   const [kind, setKind] = useState(values?.kind ?? initialKind);
-  const known = values?.institution ? BANKS.includes(values.institution) : true;
   const [bank, setBank] = useState(values?.institution ?? "");
-  const [other, setOther] = useState(!known);
   const [owner, setOwner] = useState(values?.ownerId ?? meId);
   const [env, setEnv] = useState(
     values?.environmentId ?? environments[0]?.id ?? "",
@@ -98,65 +80,7 @@ export function AccountForm({
 
       <div>
         <p className={labelClass}>Banco</p>
-        <div className="flex flex-wrap gap-2">
-          {BANKS.map((b) => {
-            const on = !other && bank === b;
-            const color = bankColor(b);
-            const t = color ? cardTheme(color) : null;
-            return (
-              <button
-                key={b}
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  setBank(b);
-                  setOther(false);
-                }}
-                style={
-                  on && t
-                    ? {
-                        background: t.background,
-                        color: t.ink,
-                        borderColor: "transparent",
-                        boxShadow: `0 6px 16px ${t.shadow}`,
-                      }
-                    : undefined
-                }
-                className={`flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm transition ${on ? (t ? "font-semibold" : "border-ink bg-ink text-paper") : "border-line bg-field text-ink"}`}
-              >
-                {!on && color && (
-                  <span
-                    aria-hidden="true"
-                    className="h-2.5 w-2.5 rounded-full ring-1 ring-white/20"
-                    style={{ background: color }}
-                  />
-                )}
-                {b}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => {
-              setOther(true);
-              setBank("");
-            }}
-            className={`rounded-full border px-3.5 py-2 text-sm transition ${other ? "border-ink bg-ink text-paper" : "border-dashed border-line text-muted"}`}
-          >
-            Outro
-          </button>
-        </div>
-        {other && (
-          <input
-            autoFocus={!editing}
-            value={bank}
-            maxLength={40}
-            onChange={(e) => setBank(e.target.value)}
-            placeholder="Nome do banco"
-            aria-label="Nome do banco"
-            className={`${inputClass} mt-2.5`}
-          />
-        )}
+        <BankPicker value={bank} onChange={setBank} />
       </div>
 
       {members.length > 1 && (
