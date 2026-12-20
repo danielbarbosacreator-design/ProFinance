@@ -77,6 +77,8 @@ export function PrintFlow({
   const [limit, setLimit] = useState("");
   const [free, setFree] = useState("");
   const [closeDay, setCloseDay] = useState("");
+  // Fechamento lido no print: o vencimento da fatura tem que vir depois dele.
+  const [closeOn, setCloseOn] = useState("");
   const [balance, setBalance] = useState("");
 
   const credit = kind !== "bank";
@@ -87,6 +89,7 @@ export function PrintFlow({
     );
   const match = find(kind === "bank" ? "bank" : "credit");
   const accMatch = kind === "both" ? find("bank") : undefined;
+  const badDue = credit && !!amount && !!due && !!closeOn && due <= closeOn;
   const first = (n: string) => n.trim().split(/\s+/)[0] || n;
 
   function load(p: PrintRead) {
@@ -98,6 +101,7 @@ export function PrintFlow({
     setLimit(p.limit);
     setFree(p.free);
     setCloseDay(p.closeDay);
+    setCloseOn(p.closeOn);
     setBalance(p.balance);
     setNote(p.note);
   }
@@ -536,10 +540,16 @@ export function PrintFlow({
               : `Vai cadastrar ${credit ? "o cartão" : "a conta"} ${bank}.`}
         {credit && amount ? " A fatura entra no Início, sem duplicar." : ""}
       </p>
+      {badDue && (
+        <p className="rounded-2xl bg-soon-soft px-4 py-3 text-sm text-soon-ink">
+          A fatura fecha em {closeOn.slice(8, 10)}/{closeOn.slice(5, 7)}, então
+          vence depois disso. Confira o vencimento no app do banco.
+        </p>
+      )}
       <FormMessage key={state.at} error={state.error} />
       <SubmitButton
         className="w-full py-3.5 text-[15px]"
-        disabled={!bank.trim() || !!busy}
+        disabled={!bank.trim() || !!busy || badDue}
       >
         {batch && pos + 1 < queue.length
           ? "Salvar e ir para o próximo"
