@@ -21,7 +21,7 @@ Deno.serve(async (req) => {
   if (!subs.length) return json({ sent: 0, gone: 0, failed: 0 });
   const r = await sendTo(subs, {
     title: "Lembretes ativados",
-    body: "Quando uma conta vencer hoje ou amanhã, o aviso chega aqui às 8h.",
+    body: "Às 8h, quando houver algo que mereça sua atenção. Nada além disso.",
     url: "/painel",
     tag: "pf-teste",
   });

@@ -1,8 +1,8 @@
 // Lembrete diário (8h de Brasília), chamado pelo pg_cron com o segredo do agendamento.
-// Avisa as contas que vencem hoje e amanhã; às segundas, também as vencidas;
-// e os cartões que fecharam ontem sem a fatura atualizada.
+// Uma mensagem por espaço por dia, com o nome de cada pessoa: vencimentos de hoje e amanhã, entradas do dia,
+// cartões que fecharam, o resumo da semana (segunda) e a abertura do mês (dia 1). Sem assunto, sem aviso.
 import { appServer, json, sendTo, sql, type Sub } from "../_shared/push.ts";
-import { message, type Item } from "../_shared/message.ts";
+import { briefing, firstName, type Item } from "../_shared/message.ts";
 
 const dayBR = (offset = 0) =>
   new Date(Date.now() + offset * 86_400_000).toLocaleDateString("en-CA", {
@@ -29,11 +29,17 @@ Deno.serve(async (req) => {
   const tomorrow = dayBR(1);
   const yesterday = dayBR(-1);
   const monday = new Date(`${today}T12:00:00Z`).getUTCDay() === 1;
+  const firstOfMonth = today.endsWith("-01");
+  const monthName = new Date(`${today}T12:00:00Z`).toLocaleDateString("pt-BR", {
+    month: "long",
+    timeZone: "UTC",
+  });
 
-  const subs = await sql<(Sub & { household_id: string })[]>`
-    select s.id, s.endpoint, s.p256dh, s.auth, m.household_id
+  const subs = await sql<(Sub & { household_id: string; user_id: string; display_name: string | null })[]>`
+    select s.id, s.endpoint, s.p256dh, s.auth, s.user_id, m.household_id, p.display_name
     from public.push_subscriptions s
-    join public.household_members m on m.user_id = s.user_id`;
+    join public.household_members m on m.user_id = s.user_id
+    left join public.profiles p on p.id = s.user_id`;
   const households = [...new Set(subs.map((s) => s.household_id))];
   if (!households.length) return json({ today, households: 0 });
 
@@ -57,35 +63,91 @@ Deno.serve(async (req) => {
       and (a.data_at is null or (a.data_at at time zone 'America/Sao_Paulo')::date < ${yesterday}::date)
     order by a.institution`;
 
+  // Entradas previstas para hoje (ainda não recebidas).
+  const incomes = await sql<(Item & { household_id: string })[]>`
+    select b.household_id, b.description, b.due_date::text as due, b.amount_cents::int as amount,
+           coalesce((select sum(p.amount_cents) from public.bill_payments p where p.bill_id = b.id), 0)::int as paid
+    from public.bills b
+    where b.household_id in ${sql(households)}
+      and b.direction = 'receivable' and b.status in ('open', 'renegotiating')
+      and b.due_date = ${today}::date
+    order by b.amount_cents desc nulls last`;
+
+  // Segunda: o que vence de hoje até domingo.
+  const weeks = monday
+    ? await sql<{ household_id: string; count: number; cents: number }[]>`
+        select b.household_id, count(*)::int as count,
+               coalesce(sum(greatest(b.amount_cents - coalesce((select sum(p.amount_cents) from public.bill_payments p where p.bill_id = b.id), 0), 0)), 0)::bigint as cents
+        from public.bills b
+        where b.household_id in ${sql(households)}
+          and b.direction = 'payable' and b.status in ('open', 'renegotiating')
+          and b.due_date between ${today}::date and (${today}::date + 6)
+        group by b.household_id`
+    : [];
+
+  // Dia 1: contas do mês e cartões ainda sem a fatura do mês.
+  const months = firstOfMonth
+    ? await sql<{ household_id: string; count: number; cents: number }[]>`
+        select b.household_id, count(*)::int as count, coalesce(sum(b.amount_cents), 0)::bigint as cents
+        from public.bills b
+        where b.household_id in ${sql(households)}
+          and b.direction = 'payable' and b.status <> 'canceled'
+          and b.reference_month = date_trunc('month', ${today}::date)::date
+        group by b.household_id`
+    : [];
+  const awaiting = firstOfMonth
+    ? await sql<{ household_id: string; institution: string }[]>`
+        select a.household_id, a.institution
+        from public.bank_accounts a
+        where a.household_id in ${sql(households)} and a.kind = 'credit'
+          and (a.bill_due_date is null or a.bill_due_date < date_trunc('month', ${today}::date)::date)
+          and not exists (
+            select 1 from public.bills b
+            where b.household_id = a.household_id
+              and b.source_key = 'card:' || a.id::text || ':' || to_char(${today}::date, 'YYYY-MM'))
+        order by a.institution`
+    : [];
+
   const result = { today, households: 0, sent: 0, gone: 0, failed: 0 };
   for (const hh of households) {
-    const closed = cards
-      .filter((c) => c.household_id === hh)
-      .map((c) => ({ id: c.id, name: c.institution }));
-    const msg = message(
-      bills.filter((b) => b.household_id === hh),
+    const week = weeks.find((w) => w.household_id === hh);
+    const month = months.find((m) => m.household_id === hh);
+    const ctx = {
       today,
       tomorrow,
       monday,
-      closed,
-    );
-    if (!msg) continue;
+      firstOfMonth,
+      monthName,
+      bills: bills.filter((b) => b.household_id === hh),
+      incomes: incomes.filter((i) => i.household_id === hh),
+      week: monday ? { count: Number(week?.count ?? 0), cents: Number(week?.cents ?? 0) } : null,
+      month: firstOfMonth
+        ? {
+            count: Number(month?.count ?? 0),
+            cents: Number(month?.cents ?? 0),
+            awaiting: awaiting.filter((a) => a.household_id === hh).map((a) => a.institution),
+          }
+        : null,
+      cards: cards
+        .filter((c) => c.household_id === hh)
+        .map((c) => ({ id: c.id, name: c.institution })),
+    };
+    if (!briefing({ ...ctx, name: null })) continue; // nada a dizer hoje
     const claimed =
       await sql`insert into private.push_log (household_id, day) values (${hh}, ${today}) on conflict do nothing returning day`;
     if (!claimed.length) continue; // já enviado hoje
-    const r = await sendTo(
-      subs.filter((s) => s.household_id === hh),
-      {
-        title: msg.title,
-        body: msg.body,
-        url: msg.url ?? "/painel",
-        tag: `pf-${today}`,
-      },
-    );
     result.households++;
-    result.sent += r.sent;
-    result.gone += r.gone;
-    result.failed += r.failed;
+    // Cada pessoa recebe com o próprio nome.
+    const mine = subs.filter((s) => s.household_id === hh);
+    for (const uid of [...new Set(mine.map((s) => s.user_id))]) {
+      const own = mine.filter((s) => s.user_id === uid);
+      const msg = briefing({ ...ctx, name: firstName(own[0]?.display_name) });
+      if (!msg) continue;
+      const r = await sendTo(own, { title: msg.title, body: msg.body, url: msg.url, tag: `pf-${today}` });
+      result.sent += r.sent;
+      result.gone += r.gone;
+      result.failed += r.failed;
+    }
   }
   return json(result);
 });

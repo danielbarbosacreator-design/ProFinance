@@ -104,7 +104,7 @@ export function ReminderSettings() {
         <div>
           <h2 className="font-semibold">Lembretes de vencimento</h2>
           <p className="mt-1 text-sm text-muted">
-            Todo dia às 8h, se alguma conta vence hoje ou amanhã. Às segundas, um resumo das vencidas. Cada aparelho ativa o seu.
+            Às 8h, só quando há algo: vencimentos de hoje e amanhã, entradas do dia e faturas que fecharam. Na segunda, sua semana. No dia 1, o mês. No máximo um aviso por dia. Cada aparelho ativa o seu.
           </p>
         </div>
         {state === "on" && (
