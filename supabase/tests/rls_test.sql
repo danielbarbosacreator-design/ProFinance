@@ -222,3 +222,32 @@ select pg_temp.expect_error($q$ select public.set_card_close_day((select id from
 reset role;
 do $$ begin assert (select close_day from public.bank_accounts where pluggy_account_id = 'card-teste-a') = 10, 'FALHOU: outro espaço mudou o dia'; end $$;
 \echo 'OK: bancos isolados por espaço'
+
+-- importação: entra uma vez só, extrato vira pago na data do banco, outro espaço não importa
+create temp table env_a as
+  select e.id from public.environments e join public.household_members m on m.household_id = e.household_id
+  where m.user_id = '00000000-0000-0000-0000-00000000000a' limit 1;
+grant select on env_a to authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+do $$
+declare r jsonb; items jsonb := '[
+  {"key":"imp:luz:payable:23803:2026-12","direction":"payable","description":"Luz","amount_cents":23803,"reference_month":"2026-12-01","due_date":null,"notes":"Luz 238,03"},
+  {"key":"ofx:123:abc","direction":"payable","description":"Mercado","amount_cents":5000,"reference_month":"2026-12-01","due_date":"2026-12-05","paid_on":"2026-12-05"}
+]';
+begin
+  r := public.import_bills((select id from env_a), items);
+  assert (r->>'inserted')::int = 2 and (r->>'inserted_cents')::bigint = 28803, 'FALHOU: importação ' || r::text;
+  r := public.import_bills((select id from env_a), items);
+  assert (r->>'inserted')::int = 0 and (r->>'skipped')::int = 2 and (r->>'skipped_cents')::bigint = 28803, 'FALHOU: duplicou ' || r::text;
+  assert (select status from public.bills where source_key = 'ofx:123:abc') = 'paid', 'FALHOU: extrato não ficou pago';
+  assert (select status from public.bills where source_key = 'imp:luz:payable:23803:2026-12') = 'open', 'FALHOU: conta importada não pode nascer paga';
+  assert (select paid_on from public.bill_payments p join public.bills b on b.id = p.bill_id where b.source_key = 'ofx:123:abc') = '2026-12-05', 'FALHOU: data do pagamento';
+end $$;
+select pg_temp.expect_error($q$ select public.import_bills((select id from env_a), '[{"key":"x","direction":"payable","description":"a","reference_month":"2026-12-01"}]') $q$, 'invalid_key');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+set role authenticated;
+select pg_temp.expect_error($q$ select public.import_bills((select id from env_a), '[{"key":"imp:x","direction":"payable","description":"a","reference_month":"2026-12-01"}]') $q$, 'invalid_environment');
+reset role;
+\echo 'OK: importação sem duplicar e isolada por espaço'

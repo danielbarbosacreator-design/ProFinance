@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv, supabaseEnv } from "@/lib/supabase/env";
 
-const PROTECTED = ["/painel", "/contas", "/negocio", "/projecao", "/casal", "/inicio", "/ajustes", "/cartoes"];
+const PROTECTED = ["/painel", "/contas", "/negocio", "/projecao", "/casal", "/inicio", "/ajustes", "/cartoes", "/importar"];
 
 // Renova a sessão do Supabase a cada requisição e manda quem não está logado para /entrar.
 // É só uma checagem otimista: a autorização de verdade é feita pelo RLS no banco.
