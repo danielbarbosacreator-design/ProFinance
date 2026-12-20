@@ -20,7 +20,10 @@ function dayIn(ym: string, day: number) {
   return `${ym}-${String(Math.min(day, last)).padStart(2, "0")}`;
 }
 
-/** Cartões sem fatura neste mês (só do mês atual em diante; meses passados ficam como estão). */
+/**
+ * Cartões sem fatura neste mês. Só aguarda o que ainda vem: meses depois da última fatura informada no cartão;
+ * no mês atual, só se o vencimento ainda não passou. Meses passados ficam como estão.
+ */
 export function awaitingCardBills(
   accounts: BankAccount[],
   monthBills: Pick<
@@ -34,6 +37,7 @@ export function awaitingCardBills(
   if (ym < today.slice(0, 7)) return [];
   return accounts
     .filter((c) => c.kind === "credit")
+    .filter((c) => !c.billDueDate || ym > c.billDueDate.slice(0, 7))
     .filter(
       (c) =>
         !monthBills.some(
@@ -50,5 +54,6 @@ export function awaitingCardBills(
       dueDate: c.dueDay ? dayIn(ym, c.dueDay) : null,
       lastCents: c.billCents,
     }))
+    .filter((a) => !a.dueDate || a.dueDate >= today)
     .sort((a, b) => ((a.dueDate ?? "9") < (b.dueDate ?? "9") ? -1 : 1));
 }

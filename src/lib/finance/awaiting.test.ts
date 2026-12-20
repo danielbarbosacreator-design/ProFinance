@@ -68,7 +68,7 @@ describe("cartão aguardando fatura", () => {
     const r = awaitingCardBills(
       [card({})],
       [bill("Fatura Nubank · Adriele", "Nubank", "a")],
-      "2027-01-01",
+      "2027-02-01",
       T,
     );
     expect(r).toHaveLength(1);
@@ -79,6 +79,21 @@ describe("cartão aguardando fatura", () => {
       awaitingCardBills([card({ dueDay: null })], [], "2027-02-01", T)[0]
         .dueDate,
     ).toBeNull();
+  });
+  it("não aguarda mês antes ou igual ao da última fatura informada no cartão", () => {
+    // Nubank com fatura de janeiro informada: dezembro e janeiro não aguardam; fevereiro aguarda.
+    expect(awaitingCardBills([card({})], [], "2026-12-01", T)).toEqual([]);
+    expect(awaitingCardBills([card({})], [], "2027-01-01", T)).toEqual([]);
+    expect(awaitingCardBills([card({})], [], "2027-02-01", T)).toHaveLength(1);
+  });
+  it("no mês atual, vencimento que já passou não aguarda", () => {
+    const sem = { billDueDate: null, billCents: null };
+    expect(
+      awaitingCardBills([card({ ...sem, dueDay: 15 })], [], "2026-12-01", T),
+    ).toEqual([]);
+    expect(
+      awaitingCardBills([card({ ...sem, dueDay: 28 })], [], "2026-12-01", T),
+    ).toHaveLength(1);
   });
   it("vencimento no fim do mês curto", () => {
     expect(
