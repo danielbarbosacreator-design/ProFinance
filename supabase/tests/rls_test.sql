@@ -269,10 +269,26 @@ reset role;
 do $$ begin assert (select bill_cents from public.bank_accounts where id = (select id from card_manual)) = 77454, 'FALHOU: outro espaço mudou a fatura'; end $$;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 set role authenticated;
+-- juntar com uma fatura que já estava no Início: vira a do cartão, sem criar outra
+insert into public.bills (household_id, environment_id, direction, description, reference_month, due_date, status, created_by)
+select m.household_id, (select e.id from public.environments e where e.household_id = m.household_id limit 1), 'payable', 'F01 Banco Manual',
+       date_trunc('month', current_date + 60)::date, current_date + 60, 'open', m.user_id
+from public.household_members m where m.user_id = '00000000-0000-0000-0000-00000000000a';
+select public.save_card_bill((select id from public.bank_accounts where institution = 'Banco Manual' and kind = 'credit'), 50000, current_date + 60, null, null,
+  (select id from public.bills where description = 'F01 Banco Manual'));
+do $$ begin
+  assert (select count(*) from public.bills where reference_month = date_trunc('month', current_date + 60)::date and (description = 'F01 Banco Manual' or source_key like 'card:%')) = 1, 'FALHOU: juntou criando outra';
+  assert (select amount_cents from public.bills where description = 'F01 Banco Manual') = 50000, 'FALHOU: não levou o valor';
+  assert (select source_key from public.bills where description = 'F01 Banco Manual') like 'card:%', 'FALHOU: não virou a do cartão';
+end $$;
+select public.save_card_bill((select id from public.bank_accounts where institution = 'Banco Manual' and kind = 'credit'), 51000, current_date + 60, null, null, null);
+do $$ begin assert (select count(*) from public.bills where description like '%Banco Manual%') = 2, 'FALHOU: atualizar de novo duplicou'; end $$;
+select pg_temp.expect_error($q$ select public.save_card_bill((select id from public.bank_accounts where institution = 'Banco Manual' and kind = 'credit'), 1, current_date + 200, null, null,
+  (select id from public.bills where description = 'F01 Banco Manual')) $q$, 'invalid_merge');
 delete from public.bank_accounts where institution = 'Banco Manual';
 reset role;
 do $$ begin assert (select count(*) from public.bank_accounts where institution = 'Banco Manual') = 0, 'FALHOU: não removeu'; end $$;
-delete from public.bills where source_key like 'card:%';
+delete from public.bills where source_key like 'card:%' or description = 'F01 Banco Manual';
 \echo 'OK: cartões à mão isolados e fatura sem duplicar'
 
 -- importação: entra uma vez só, extrato vira pago na data do banco, outro espaço não importa

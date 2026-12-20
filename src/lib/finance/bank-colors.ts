@@ -34,3 +34,16 @@ export function billBank(
   const named = d.match(/^(?:f\d{1,2}|fatura)\s+(.+)$/i)?.[1] ?? d;
   return bankColor(named) ? named : null;
 }
+
+/** Mesmo banco? "Nubank" = "Nubank Amor" = "nubank" (o resto do nome costuma ser o dono). */
+export function sameBank(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  if (!a || !b) return false;
+  const x = normalize(a);
+  const y = normalize(b);
+  return (
+    !!x && !!y && (x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `))
+  );
+}

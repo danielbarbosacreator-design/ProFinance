@@ -138,6 +138,9 @@ export async function saveCardBill(
   if (free === "bad" || (free !== null && free < 0))
     return fail("Confira o limite livre.");
 
+  const mergeRaw = text(formData, "merge");
+  const merge = mergeRaw && isUuid(mergeRaw) ? mergeRaw : null;
+
   const supabase = await createClient();
   const { data: card } = await supabase
     .from("bank_accounts")
@@ -157,10 +160,15 @@ export async function saveCardBill(
     p_due: due,
     p_free_cents: free,
     p_description: description,
+    p_merge: merge,
   });
   if (error) {
     if (error.message.includes("invalid_due"))
       return fail("Confira o vencimento.");
+    if (error.message.includes("invalid_merge"))
+      return fail(
+        "Essa conta não é do mesmo mês do vencimento. Confira a data ou escolha que é outra fatura.",
+      );
     if (error.message.includes("invalid_amount"))
       return fail("Confira o valor da fatura.");
     return fail("Não foi possível salvar. Tente de novo.");

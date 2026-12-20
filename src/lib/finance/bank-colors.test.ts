@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankColor, billBank } from "./bank-colors";
+import { bankColor, billBank, sameBank } from "./bank-colors";
 
 describe("bankColor e billBank", () => {
   it("cor pelo nome do banco, com ou sem acento", () => {
@@ -25,5 +25,14 @@ describe("bankColor e billBank", () => {
       "Nubank | Daniel",
     );
     expect(billBank({ description: "Aluguel", cardBank: null })).toBeNull();
+  });
+});
+
+describe("sameBank", () => {
+  it("o resto do nome (dono) não atrapalha; acento e caixa também não", () => {
+    expect(sameBank("Nubank", "Nubank Amor")).toBe(true);
+    expect(sameBank("itau", "Itaú")).toBe(true);
+    expect(sameBank("Inter", "Itaú")).toBe(false);
+    expect(sameBank("Nubank", null)).toBe(false);
   });
 });

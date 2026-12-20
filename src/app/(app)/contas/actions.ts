@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/data";
+import { sameBank } from "@/lib/finance/bank-colors";
 import { parseBRL } from "@/lib/money";
 import { todayISO } from "@/lib/dates";
 
@@ -21,7 +22,10 @@ function friendly(msg?: string) {
   return "Não foi possível salvar. Tente de novo.";
 }
 
-export async function payBill(_prev: ActionState, formData: FormData): Promise<ActionState> {
+export async function payBill(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
   await requireUser();
   const billId = String(formData.get("bill_id") ?? "");
   const amount = parseBRL(String(formData.get("amount") ?? ""));
@@ -48,7 +52,10 @@ export async function deletePayment(paymentId: string): Promise<void> {
   refresh();
 }
 
-export async function setBillStatus(billId: string, status: (typeof STATUSES)[number]): Promise<void> {
+export async function setBillStatus(
+  billId: string,
+  status: (typeof STATUSES)[number],
+): Promise<void> {
   await requireUser();
   if (!STATUSES.includes(status)) return;
   const supabase = await createClient();
@@ -63,11 +70,15 @@ export async function deleteBill(billId: string): Promise<void> {
   redirect("/painel");
 }
 
-export async function saveBill(_prev: ActionState, formData: FormData): Promise<ActionState> {
+export async function saveBill(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
   const user = await requireUser();
   const id = String(formData.get("id") ?? "") || null;
   const householdId = String(formData.get("household_id") ?? "");
-  const direction = formData.get("direction") === "receivable" ? "receivable" : "payable";
+  const direction =
+    formData.get("direction") === "receivable" ? "receivable" : "payable";
   const description = String(formData.get("description") ?? "").trim();
   const environmentId = String(formData.get("environment_id") ?? "");
   const categoryId = String(formData.get("category_id") ?? "") || null;
@@ -75,30 +86,55 @@ export async function saveBill(_prev: ActionState, formData: FormData): Promise<
   const dueDate = String(formData.get("due_date") ?? "") || null;
   const refMonth = String(formData.get("reference_month") ?? "");
   const statusRaw = String(formData.get("status") ?? "open");
-  const status = (STATUSES as readonly string[]).includes(statusRaw) ? statusRaw : "open";
+  const status = (STATUSES as readonly string[]).includes(statusRaw)
+    ? statusRaw
+    : "open";
   const instN = Number(formData.get("installment_number")) || null;
   const instT = Number(formData.get("installment_total")) || null;
   const notes = String(formData.get("notes") ?? "").trim() || null;
   const repeat = formData.get("repeat") === "on";
   const isFatura = formData.has("card_bank") && direction === "payable";
-  const cardBank = isFatura ? String(formData.get("card_bank") ?? "").trim().slice(0, 40) || null : null;
-  let cardOwner = isFatura ? String(formData.get("card_owner") ?? "") || null : null;
+  const cardBank = isFatura
+    ? String(formData.get("card_bank") ?? "")
+        .trim()
+        .slice(0, 40) || null
+    : null;
+  let cardOwner = isFatura
+    ? String(formData.get("card_owner") ?? "") || null
+    : null;
 
   if (isFatura && !cardBank) return { error: "Escolha o banco do cartão." };
   if (!description) return { error: "Descreva a conta." };
   const amount = amountRaw ? parseBRL(amountRaw) : null;
-  if (amountRaw && amount === null) return { error: "Valor inválido. Ex.: 238,03 (ou deixe vazio se ainda não sabe)" };
-  if (dueDate && !ISO.test(dueDate)) return { error: "Data de vencimento inválida." };
-  const referenceMonth = /^\d{4}-\d{2}$/.test(refMonth) ? `${refMonth}-01` : dueDate ? `${dueDate.slice(0, 7)}-01` : null;
+  if (amountRaw && amount === null)
+    return {
+      error: "Valor inválido. Ex.: 238,03 (ou deixe vazio se ainda não sabe)",
+    };
+  if (dueDate && !ISO.test(dueDate))
+    return { error: "Data de vencimento inválida." };
+  const referenceMonth = /^\d{4}-\d{2}$/.test(refMonth)
+    ? `${refMonth}-01`
+    : dueDate
+      ? `${dueDate.slice(0, 7)}-01`
+      : null;
   if (!referenceMonth) return { error: "Informe o mês da conta." };
-  if ((instN && !instT) || (!instN && instT) || (instN && instT && instN > instT)) {
+  if (
+    (instN && !instT) ||
+    (!instN && instT) ||
+    (instN && instT && instN > instT)
+  ) {
     return { error: "Parcela inválida. Ex.: 3 de 12." };
   }
 
   const supabase = await createClient();
   if (cardOwner) {
     // dono do cartão precisa ser alguém do espaço
-    const { data: member } = await supabase.from("household_members").select("user_id").eq("household_id", householdId).eq("user_id", cardOwner).maybeSingle();
+    const { data: member } = await supabase
+      .from("household_members")
+      .select("user_id")
+      .eq("household_id", householdId)
+      .eq("user_id", cardOwner)
+      .maybeSingle();
     if (!member) cardOwner = null;
   }
   const fields = {
@@ -142,6 +178,31 @@ export async function saveBill(_prev: ActionState, formData: FormData): Promise<
     return { savedAt: Date.now() };
   }
 
+  // Fatura de um cartão cadastrado em Cartões: vai para o cartão (uma conta por cartão e mês, sem duplicar).
+  if (isFatura && cardBank && amount !== null && dueDate) {
+    const { data: cards } = await supabase
+      .from("bank_accounts")
+      .select("id, institution, owner_id")
+      .eq("kind", "credit");
+    const matches = (cards ?? []).filter(
+      (c) =>
+        sameBank(String(c.institution), cardBank) &&
+        (!cardOwner || c.owner_id === cardOwner),
+    );
+    if (matches.length === 1) {
+      const { error } = await supabase.rpc("save_card_bill", {
+        p_card: matches[0].id,
+        p_amount_cents: amount,
+        p_due: dueDate,
+        p_free_cents: null,
+        p_description: fields.description,
+        p_merge: null,
+      });
+      if (error) return { error: friendly(error.message) };
+      redirect(`/painel?mes=${dueDate.slice(0, 7)}`);
+    }
+  }
+
   let ruleId: string | null = null;
   if (repeat) {
     const { data: rule, error } = await supabase
@@ -165,9 +226,12 @@ export async function saveBill(_prev: ActionState, formData: FormData): Promise<
     ruleId = rule.id;
   }
 
-  const { error } = await supabase
-    .from("bills")
-    .insert({ ...fields, household_id: householdId, created_by: user.id, recurring_rule_id: ruleId });
+  const { error } = await supabase.from("bills").insert({
+    ...fields,
+    household_id: householdId,
+    created_by: user.id,
+    recurring_rule_id: ruleId,
+  });
   if (error) return { error: friendly(error.message) };
 
   redirect(`/painel?mes=${referenceMonth.slice(0, 7)}`);
@@ -205,7 +269,11 @@ async function syncRepeat(
     cardOwner?: string | null;
   },
 ): Promise<string | null> {
-  const { data: cur } = await supabase.from("bills").select("recurring_rule_id").eq("id", r.billId).maybeSingle();
+  const { data: cur } = await supabase
+    .from("bills")
+    .select("recurring_rule_id")
+    .eq("id", r.billId)
+    .maybeSingle();
   let ruleId: string | null = cur?.recurring_rule_id ?? null;
   if (!ruleId) {
     const { data: match } = await supabase
@@ -261,7 +329,9 @@ async function syncRepeat(
 }
 
 /** Paga com um toque: registra o que falta da conta, com a data de hoje. Devolve o pagamento para poder desfazer. */
-export async function payFull(billId: string): Promise<{ paymentId?: string; paidCents?: number; error?: string }> {
+export async function payFull(
+  billId: string,
+): Promise<{ paymentId?: string; paidCents?: number; error?: string }> {
   await requireUser();
   const supabase = await createClient();
   const { data: bill } = await supabase
@@ -270,8 +340,12 @@ export async function payFull(billId: string): Promise<{ paymentId?: string; pai
     .eq("id", billId)
     .maybeSingle();
   if (!bill) return { error: "Conta não encontrada." };
-  if (bill.amount_cents === null) return { error: "Essa conta está sem valor. Informe o valor para pagar." };
-  const paid = (bill.bill_payments ?? []).reduce((s: number, p: { amount_cents: number }) => s + Number(p.amount_cents), 0);
+  if (bill.amount_cents === null)
+    return { error: "Essa conta está sem valor. Informe o valor para pagar." };
+  const paid = (bill.bill_payments ?? []).reduce(
+    (s: number, p: { amount_cents: number }) => s + Number(p.amount_cents),
+    0,
+  );
   const rest = Number(bill.amount_cents) - paid;
   if (rest <= 0) return { error: "Essa conta já está paga." };
 
@@ -295,39 +369,65 @@ export async function undoPayment(paymentId: string): Promise<void> {
 }
 
 /** Informa o valor de uma conta que estava "a informar". */
-export async function setBillAmount(_prev: ActionState, formData: FormData): Promise<ActionState> {
+export async function setBillAmount(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
   await requireUser();
   const billId = String(formData.get("bill_id") ?? "");
   const amount = parseBRL(String(formData.get("amount") ?? ""));
   if (!amount) return { error: "Digite o valor. Ex.: 238,03" };
   const supabase = await createClient();
-  const { error } = await supabase.from("bills").update({ amount_cents: amount }).eq("id", billId);
+  const { error } = await supabase
+    .from("bills")
+    .update({ amount_cents: amount })
+    .eq("id", billId);
   if (error) return { error: friendly(error.message) };
   refresh();
   return { savedAt: Date.now() };
 }
 
 /** Pagamento visto no banco: marca paga/recebida com a data e o valor da movimentação. */
-export async function confirmBankPayment(billId: string, txId: string): Promise<{ error?: string }> {
+export async function confirmBankPayment(
+  billId: string,
+  txId: string,
+): Promise<{ error?: string }> {
   await requireUser();
   const supabase = await createClient();
-  const { error } = await supabase.rpc("confirm_bank_payment", { p_bill: billId, p_tx: txId });
+  const { error } = await supabase.rpc("confirm_bank_payment", {
+    p_bill: billId,
+    p_tx: txId,
+  });
   refresh();
   if (!error) return {};
-  if (error.message.includes("bill_not_open")) return { error: "Essa conta já não está em aberto." };
-  if (error.message.includes("tx_already_used")) return { error: "Esse pagamento já foi ligado a outra conta." };
+  if (error.message.includes("bill_not_open"))
+    return { error: "Essa conta já não está em aberto." };
+  if (error.message.includes("tx_already_used"))
+    return { error: "Esse pagamento já foi ligado a outra conta." };
   return { error: "Não foi possível marcar agora. Tente de novo." };
 }
 
 /** "Não é essa": a sugestão não volta. */
-export async function dismissBankMatch(billId: string, txId: string): Promise<{ error?: string }> {
+export async function dismissBankMatch(
+  billId: string,
+  txId: string,
+): Promise<{ error?: string }> {
   const user = await requireUser();
   const supabase = await createClient();
-  const { data: bill } = await supabase.from("bills").select("household_id").eq("id", billId).maybeSingle();
+  const { data: bill } = await supabase
+    .from("bills")
+    .select("household_id")
+    .eq("id", billId)
+    .maybeSingle();
   if (!bill) return { error: "Conta não encontrada." };
-  const { error } = await supabase
-    .from("bank_match_dismissals")
-    .insert({ household_id: bill.household_id, bill_id: billId, bank_tx_id: txId, created_by: user.id });
+  const { error } = await supabase.from("bank_match_dismissals").insert({
+    household_id: bill.household_id,
+    bill_id: billId,
+    bank_tx_id: txId,
+    created_by: user.id,
+  });
   refresh();
-  return error && !error.message.includes("duplicate") ? { error: "Não foi possível agora." } : {};
+  return error && !error.message.includes("duplicate")
+    ? { error: "Não foi possível agora." }
+    : {};
 }

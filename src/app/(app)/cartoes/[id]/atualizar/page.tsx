@@ -6,6 +6,8 @@ import { PageTransition } from "@/components/motion/page-transition";
 import { requireUser } from "@/lib/data";
 import { todayISO } from "@/lib/dates";
 import { getBankAccount } from "@/lib/finance/bank-data";
+import { billBank, sameBank } from "@/lib/finance/bank-colors";
+import { createClient } from "@/lib/supabase/server";
 import { addDays, cardCycle, isUuid } from "@/lib/finance/banks";
 import { nextDue } from "@/lib/finance/card-bill";
 import { BillUpdate } from "./bill-update";
@@ -54,6 +56,53 @@ async function Update({
     defaultDue = closed >= today ? closed : cycle.dueOn;
   }
 
+  // Faturas desse banco que já estão no Início (lançadas à mão, importadas ou da repetição):
+  // a tela pergunta se é a mesma, para juntar em vez de duplicar.
+  const supabase = await createClient();
+  const [ty, tm] = today.split("-").map(Number);
+  const monthStart = (shift: number) => {
+    const d = new Date(Date.UTC(ty, tm - 1 + shift, 1));
+    return d.toISOString().slice(0, 10);
+  };
+  const { data: rows } = await supabase
+    .from("bills")
+    .select(
+      "id, description, card_bank, card_owner, due_date, reference_month, status, amount_cents, source_key",
+    )
+    .eq("direction", "payable")
+    .neq("status", "canceled")
+    .gte("reference_month", monthStart(-1))
+    .lte("reference_month", monthStart(3))
+    .limit(400);
+  // Mês em que o cartão já tem a própria conta: atualizar só troca o valor, não precisa perguntar.
+  const keyedMonths = new Set(
+    (rows ?? [])
+      .filter((b) => String(b.source_key ?? "").startsWith(`card:${id}:`))
+      .map((b) => String(b.reference_month).slice(0, 7)),
+  );
+  const candidates = (rows ?? [])
+    .filter(
+      (b) =>
+        !String(b.source_key ?? "").startsWith("card:") &&
+        !keyedMonths.has(String(b.reference_month).slice(0, 7)) &&
+        (!b.card_owner || b.card_owner === card.ownerId) &&
+        sameBank(
+          billBank({
+            description: String(b.description),
+            cardBank: (b.card_bank as string | null) ?? null,
+          }),
+          card.institution,
+        ),
+    )
+    .map((b) => ({
+      id: String(b.id),
+      description: String(b.description),
+      dueDate: (b.due_date as string | null) ?? null,
+      month: String(b.reference_month).slice(0, 7),
+      paid: b.status === "paid",
+      amountCents: b.amount_cents === null ? null : Number(b.amount_cents),
+    }));
+
   return (
     <>
       <Link
@@ -81,6 +130,7 @@ async function Update({
         amountCents={card.billCents}
         freeCents={card.availableLimitCents}
         isNew={isNew}
+        candidates={candidates}
       />
     </>
   );

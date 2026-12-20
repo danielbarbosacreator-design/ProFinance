@@ -8,6 +8,7 @@ import {
   inputClass,
   labelClass,
 } from "@/components/ui";
+import { shortDate } from "@/lib/dates";
 import { readCardBill } from "@/lib/finance/card-bill";
 import { readImageText } from "@/lib/import/ocr";
 import { PdfPasswordError, readPdfText } from "@/lib/import/pdf";
@@ -26,6 +27,7 @@ export function BillUpdate({
   amountCents,
   freeCents,
   isNew,
+  candidates,
 }: {
   id: string;
   institution: string;
@@ -34,6 +36,14 @@ export function BillUpdate({
   amountCents: number | null;
   freeCents: number | null;
   isNew: boolean;
+  candidates: {
+    id: string;
+    description: string;
+    dueDate: string | null;
+    month: string;
+    paid: boolean;
+    amountCents: number | null;
+  }[];
 }) {
   const [state, action] = useActionState<FormState, FormData>(saveCardBill, {});
   const [amount, setAmount] = useState(isNew ? "" : centsToInput(amountCents));
@@ -43,6 +53,38 @@ export function BillUpdate({
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [options, setOptions] = useState<number[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Juntar com a fatura do mesmo mês que já está no Início ("new" = é outra fatura).
+  const [mergeChoice, setMergeChoice] = useState<{
+    month: string;
+    id: string;
+  } | null>(null);
+  const month = due.slice(0, 7);
+  const matching = candidates.filter((c) => c.month === month);
+  const chosen =
+    mergeChoice?.month === month
+      ? mergeChoice.id
+      : matching.length === 1
+        ? matching[0].id
+        : null;
+  const mustChoose = matching.length > 1 && chosen === null;
+  const mergeOptions = [
+    ...matching.map((c) => ({
+      id: c.id,
+      title: c.description,
+      sub: [
+        c.dueDate ? `vence ${shortDate(c.dueDate)}` : null,
+        c.amountCents === null ? "a informar" : formatBRL(c.amountCents),
+        c.paid ? "já paga" : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    })),
+    {
+      id: "new",
+      title: "Não, é outra fatura",
+      sub: "Cria uma conta nova no Início",
+    },
+  ];
 
   async function read(file: File) {
     setNote(null);
@@ -106,6 +148,11 @@ export function BillUpdate({
   return (
     <form action={action} className="mt-5 space-y-5">
       <input type="hidden" name="id" value={id} />
+      <input
+        type="hidden"
+        name="merge"
+        value={chosen && chosen !== "new" ? chosen : ""}
+      />
 
       <div className="rounded-[22px] border border-veil/[0.07] bg-veil/[0.04] p-4">
         <p className="text-[15px] font-semibold">Ler da fatura</p>
@@ -201,12 +248,60 @@ export function BillUpdate({
         />
       </div>
 
+      {matching.length > 0 && (
+        <div className="rounded-[22px] border border-veil/[0.07] bg-veil/[0.04] p-4">
+          <p className="text-[15px] font-semibold">
+            Essa fatura já está no Início?
+          </p>
+          <p className="mt-0.5 text-sm text-soft">
+            Junte com a que já existe para não ficar duas vezes.
+          </p>
+          <div
+            className="mt-3 space-y-2"
+            role="radiogroup"
+            aria-label="Fatura no Início"
+          >
+            {mergeOptions.map((o) => {
+              const on = chosen === o.id;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setMergeChoice({ month, id: o.id })}
+                  className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition ${on ? "border-ink bg-veil/[0.06]" : "border-line"}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${on ? "border-ink bg-ink" : "border-line"}`}
+                  >
+                    {on && <span className="h-2 w-2 rounded-full bg-paper" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-medium">
+                      {o.title}
+                    </span>
+                    <span className="money block truncate text-xs text-muted">
+                      {o.sub}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <p className="text-xs text-muted">
         A fatura entra no Início como conta a pagar desse vencimento. Se você
         atualizar de novo, ela só troca o valor, sem duplicar.
       </p>
       <FormMessage key={state.at} error={state.error} />
-      <SubmitButton className="w-full py-3.5 text-[15px]" disabled={!!busy}>
+      <SubmitButton
+        className="w-full py-3.5 text-[15px]"
+        disabled={!!busy || mustChoose}
+      >
         Salvar fatura
       </SubmitButton>
       {isNew && (
