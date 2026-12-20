@@ -14,7 +14,7 @@ export function SyncControls() {
   function sync() {
     startSync(async () => {
       const res = await syncNow();
-      toast.show(res.error ? { message: res.error, tone: "error" } : { message: "Bancos atualizados" });
+      toast.show(res.error ? { message: res.error, tone: "error" } : { message: res.note ?? "Bancos atualizados" });
     });
   }
 
@@ -52,7 +52,7 @@ export function SyncControls() {
         >
           <path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" />
         </svg>
-        {syncing ? "Atualizando…" : "Atualizar agora"}
+        {syncing ? "Buscando no banco…" : "Atualizar agora"}
       </button>
       <button
         type="button"

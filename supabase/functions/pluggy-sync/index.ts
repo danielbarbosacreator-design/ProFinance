@@ -19,5 +19,5 @@ Deno.serve(async (req) => {
   if (!uid) return json({ error: "unauthorized" }, 401);
   const [link] = await sql<Link[]>`select user_id, household_id, client_id, secret_id, item_ids from private.pluggy_links where user_id = ${uid}`;
   if (!link) return json({ ok: false, error: "sem_ligacao" });
-  return json(await syncSafely(link));
+  return json(await syncSafely(link, { fresh: true }));
 });

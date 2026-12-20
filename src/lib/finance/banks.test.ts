@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankSummary, cardPurchasesInMonth, cardView, parseItemIds, syncErrorMessage, type BankAccount, type BankTx } from "./banks";
+import { bankSummary, cardPurchasesInMonth, cardView, oldestDataAt, parseItemIds, syncErrorMessage, type BankAccount, type BankTx } from "./banks";
 
 const base: BankAccount = {
   id: "a",
@@ -13,6 +13,7 @@ const base: BankAccount = {
   availableLimitCents: 14879,
   billCents: 69963,
   billDueDate: "2026-12-17",
+  dataAt: "2026-12-19T17:13:08Z",
   updatedAt: "2026-12-19T10:00:00Z",
 };
 
@@ -87,5 +88,12 @@ describe("syncErrorMessage", () => {
     expect(syncErrorMessage("credenciais_invalidas")).toMatch(/Client ID/);
     expect(syncErrorMessage("pluggy /items/:id 404")).toMatch(/não existe/);
     expect(syncErrorMessage(null)).toBeNull();
+  });
+});
+
+describe("oldestDataAt", () => {
+  it("pega o dado mais velho e ignora vazios", () => {
+    expect(oldestDataAt([{ ...base, dataAt: "2026-12-19T18:00:00Z" }, { ...base, dataAt: "2026-12-19T17:13:08Z" }, { ...base, dataAt: null }])).toBe("2026-12-19T17:13:08Z");
+    expect(oldestDataAt([{ ...base, dataAt: null }])).toBeNull();
   });
 });

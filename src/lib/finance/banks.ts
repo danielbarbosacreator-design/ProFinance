@@ -12,6 +12,7 @@ export type BankAccount = {
   availableLimitCents: number | null;
   billCents: number | null;
   billDueDate: string | null;
+  dataAt: string | null;
   updatedAt: string;
 };
 
@@ -84,4 +85,10 @@ export function syncErrorMessage(code: string | null | undefined): string | null
   if (/ 404$/.test(code)) return "Uma das conexões não existe mais no MeuPluggy. Confira os IDs.";
   if (/ 40[13]$/.test(code)) return "O MeuPluggy não liberou uma das conexões. Confira se ela está marcada no Acesso via API.";
   return "O banco não respondeu agora. Tente atualizar daqui a pouco.";
+}
+
+/** Momento mais antigo em que um banco mandou os dados (o que a tela pode garantir). */
+export function oldestDataAt(accounts: BankAccount[]): string | null {
+  const ts = accounts.map((a) => a.dataAt).filter((d): d is string => !!d).sort();
+  return ts[0] ?? null;
 }

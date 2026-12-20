@@ -13,6 +13,6 @@ Deno.serve(async (req) => {
   if (!cfg || !safeEqual(req.headers.get("x-cron-secret") ?? "", cfg.cron_secret)) return json({ error: "forbidden" }, 403);
   const links = await sql<Link[]>`select user_id, household_id, client_id, secret_id, item_ids from private.pluggy_links`;
   const results = [];
-  for (const link of links) results.push(await syncSafely(link));
+  for (const link of links) results.push(await syncSafely(link, { fresh: true }));
   return json({ links: links.length, ok: results.filter((r) => r.ok).length });
 });

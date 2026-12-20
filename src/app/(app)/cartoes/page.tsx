@@ -6,7 +6,7 @@ import { AnimatedMoney } from "@/components/motion/animated-money";
 import { PageTransition } from "@/components/motion/page-transition";
 import { getHousehold, requireUser } from "@/lib/data";
 import { APP_TIME_ZONE, monthLabel, shortDate, todayISO } from "@/lib/dates";
-import { bankSummary, cardPurchasesInMonth, syncErrorMessage, type BankAccount, type BankTx, type CardView } from "@/lib/finance/banks";
+import { bankSummary, cardPurchasesInMonth, oldestDataAt, syncErrorMessage, type BankAccount, type BankTx, type CardView } from "@/lib/finance/banks";
 import { formatBRL } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { ConnectForm } from "./connect-form";
@@ -53,6 +53,7 @@ function toAccount(r: Row): BankAccount {
     availableLimitCents: num(r.available_limit_cents),
     billCents: num(r.bill_cents),
     billDueDate: (r.bill_due_date as string | null) ?? null,
+    dataAt: (r.data_at as string | null) ?? null,
     updatedAt: String(r.updated_at),
   };
 }
@@ -101,7 +102,7 @@ async function Cards({ searchParams }: { searchParams: PageProps<"/cartoes">["se
   const [accRes, recentRes, monthRes, statusRes] = await Promise.all([
     supabase
       .from("bank_accounts")
-      .select("id, owner_id, institution, kind, name, number, balance_cents, credit_limit_cents, available_limit_cents, bill_cents, bill_due_date, updated_at")
+      .select("id, owner_id, institution, kind, name, number, balance_cents, credit_limit_cents, available_limit_cents, bill_cents, bill_due_date, data_at, updated_at")
       .order("institution")
       .order("name"),
     recentQ,
@@ -142,6 +143,7 @@ async function Cards({ searchParams }: { searchParams: PageProps<"/cartoes">["se
   }
 
   const error = syncErrorMessage(status?.last_error);
+  const dataAt = oldestDataAt(accounts);
 
   return (
     <>
@@ -188,6 +190,7 @@ async function Cards({ searchParams }: { searchParams: PageProps<"/cartoes">["se
             }))}
           />
         </div>
+        {dataAt && <p className="mt-3 text-xs text-muted">Dados do banco de {syncedLabel(dataAt, today)}</p>}
         {s.cards.length > 0 && (
           <p className="mt-4 border-t border-veil/[0.08] pt-3.5 text-sm text-soft">
             Compras nos cartões em {monthLabel(monthStart)}:{" "}
@@ -243,7 +246,7 @@ async function Cards({ searchParams }: { searchParams: PageProps<"/cartoes">["se
           <>
             <p className="font-semibold">Seus bancos</p>
             <p className="mt-0.5 text-sm text-muted">
-              {status.last_sync_at ? `Atualizado ${syncedLabel(status.last_sync_at, today)}` : "Ainda não atualizado"} · atualiza sozinho às 7h e às 19h
+              {dataAt ? `O banco mandou os dados ${syncedLabel(dataAt, today)}` : "Ainda sem dados do banco"} · busca sozinho às 7h e às 19h
             </p>
             {error && <p className="mt-3 rounded-[14px] bg-late-soft px-3.5 py-2.5 text-sm text-late-ink">{error}</p>}
             <SyncControls />

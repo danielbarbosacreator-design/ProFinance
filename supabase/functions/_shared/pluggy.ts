@@ -35,6 +35,53 @@ async function apiKeyFor(clientId: string, clientSecret: string) {
   return body.apiKey as string;
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const FRESH_MS = 15 * 60_000; // dados com menos de 15 min não pedem de novo (cota do Open Finance)
+const WAIT_MS = 45_000;
+
+/**
+ * Pede ao Pluggy que busque agora no banco (PATCH /items/{id}) e espera um pouco.
+ * Retorna quantas conexões ainda estavam atualizando quando o tempo acabou.
+ */
+async function refreshItems(items: string[], apiKey: string) {
+  let pending: string[] = [];
+  for (const id of items) {
+    try {
+      const it = await get(`/items/${id}`, apiKey);
+      if (it?.status === "UPDATING") {
+        pending.push(id);
+        continue;
+      }
+      const last = Date.parse(it?.lastUpdatedAt ?? "");
+      if (Number.isFinite(last) && Date.now() - last < FRESH_MS) continue;
+      const r = await fetch(`${API}/items/${id}`, {
+        method: "PATCH",
+        headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
+        body: "{}",
+      });
+      if (r.ok) pending.push(id);
+      else console.error("pluggy patch item", r.status);
+    } catch (e) {
+      console.error("pluggy refresh", e instanceof Error ? e.message : e);
+    }
+  }
+  const deadline = Date.now() + WAIT_MS;
+  while (pending.length && Date.now() < deadline) {
+    await sleep(4000);
+    const still: string[] = [];
+    for (const id of pending) {
+      try {
+        const it = await get(`/items/${id}`, apiKey);
+        if (it?.status === "UPDATING") still.push(id);
+      } catch {
+        // segue com o que tiver
+      }
+    }
+    pending = still;
+  }
+  return pending.length;
+}
+
 async function itemIdsFor(apiKey: string, saved: string[]) {
   if (saved.length) return saved;
   try {
@@ -46,12 +93,13 @@ async function itemIdsFor(apiKey: string, saved: string[]) {
 }
 
 /** Busca tudo de uma pessoa e grava. Retorna quantas contas e compras vieram. */
-export async function syncLink(link: Link) {
+export async function syncLink(link: Link, opts: { fresh?: boolean } = {}) {
   const [row] = await sql`select decrypted_secret as secret from vault.decrypted_secrets where id = ${link.secret_id}`;
   if (!row?.secret) throw new Error("segredo_ausente");
   const apiKey = await apiKeyFor(link.client_id, row.secret);
   const items = await itemIdsFor(apiKey, link.item_ids ?? []);
   if (!items.length) throw new Error("sem_conexoes");
+  const stillUpdating = opts.fresh ? await refreshItems(items, apiKey) : 0;
 
   const since = new Date(Date.now() - DAYS * 86_400_000).toISOString().slice(0, 10);
   const seen: string[] = [];
@@ -76,13 +124,14 @@ export async function syncLink(link: Link) {
   // contas que sumiram das conexões que atualizaram saem do app
   await sql`delete from public.bank_accounts where owner_id = ${link.user_id} and item_id = any(${done}) and pluggy_account_id <> all(${seen})`;
   await sql`update private.pluggy_links set last_sync_at = now(), last_error = ${errors[0]?.slice(0, 120) ?? null} where user_id = ${link.user_id}`;
-  return { accounts, transactions: txs, failed: errors.length };
+  return { accounts, transactions: txs, failed: errors.length, updating: stillUpdating };
 
   async function syncItem(itemId: string) {
     let accounts = 0;
     let txs = 0;
     const item = await get(`/items/${itemId}`, apiKey);
     const institution: string = item?.connector?.name ?? "Banco";
+    const dataAt: string | null = typeof item?.lastUpdatedAt === "string" ? item.lastUpdatedAt : null;
     const accs = (await get(`/accounts?itemId=${itemId}`, apiKey)).results ?? [];
 
     for (const a of accs) {
@@ -106,17 +155,17 @@ export async function syncLink(link: Link) {
 
       const [acc] = await sql`
         insert into public.bank_accounts (household_id, owner_id, pluggy_account_id, item_id, institution, kind, name, number,
-          balance_cents, credit_limit_cents, available_limit_cents, bill_cents, bill_due_date, updated_at)
+          balance_cents, credit_limit_cents, available_limit_cents, bill_cents, bill_due_date, data_at, updated_at)
         values (${link.household_id}, ${link.user_id}, ${a.id}, ${itemId}, ${institution}, ${kind},
           ${String(a.name ?? institution).slice(0, 120)}, ${a.number ? String(a.number).slice(0, 40) : null},
           ${cents(a.balance)}, ${cents(a.creditData?.creditLimit)}, ${cents(a.creditData?.availableCreditLimit)},
-          ${billCents}, ${billDue}, now())
+          ${billCents}, ${billDue}, ${dataAt}, now())
         on conflict (pluggy_account_id) do update set
           household_id = excluded.household_id, owner_id = excluded.owner_id, item_id = excluded.item_id,
           institution = excluded.institution, kind = excluded.kind, name = excluded.name, number = excluded.number,
           balance_cents = excluded.balance_cents, credit_limit_cents = excluded.credit_limit_cents,
           available_limit_cents = excluded.available_limit_cents, bill_cents = excluded.bill_cents,
-          bill_due_date = excluded.bill_due_date, updated_at = now()
+          bill_due_date = excluded.bill_due_date, data_at = excluded.data_at, updated_at = now()
         returning id`;
       seen.push(a.id);
       accounts++;
@@ -154,9 +203,9 @@ export async function syncLink(link: Link) {
   }
 }
 
-export async function syncSafely(link: Link) {
+export async function syncSafely(link: Link, opts: { fresh?: boolean } = {}) {
   try {
-    return { ok: true, ...(await syncLink(link)) };
+    return { ok: true, ...(await syncLink(link, opts)) };
   } catch (e) {
     const code = e instanceof Error ? e.message : "erro";
     await sql`update private.pluggy_links set last_error = ${code.slice(0, 120)} where user_id = ${link.user_id}`;
