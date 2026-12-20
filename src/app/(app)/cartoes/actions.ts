@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getHousehold, requireUser } from "@/lib/data";
-import { bankColor } from "@/lib/finance/bank-colors";
+import { bankColor, billBank, sameBank } from "@/lib/finance/bank-colors";
 import { isUuid } from "@/lib/finance/banks";
 import { parseBRL } from "@/lib/money";
 import { firstName } from "./parts";
@@ -175,4 +175,161 @@ export async function saveCardBill(
   }
   refresh();
   redirect(`/cartoes/${id}?ok=fatura`);
+}
+
+/**
+ * O que veio do print (ou digitado na mesma tela): cria ou atualiza o cartão/conta daquele banco e dono.
+ * Fatura informada entra no Início; se já houver uma fatura desse banco no mês, vai para a tela de juntar.
+ */
+export async function saveFromPrint(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const user = await requireUser();
+  const household = await getHousehold(user.id);
+  if (!household) return fail("Crie seu espaço antes.");
+
+  const kind = text(formData, "kind") === "bank" ? "bank" : "credit";
+  const institution = text(formData, "institution").slice(0, 40);
+  if (!institution) return fail("Escolha o banco.");
+  const ownerId = text(formData, "owner_id") || user.id;
+  if (!household.members.some((m) => m.userId === ownerId))
+    return fail("Escolha de quem é.");
+  const envRaw = text(formData, "environment_id");
+  const environmentId = envRaw && isUuid(envRaw) ? envRaw : null;
+
+  const supabase = await createClient();
+  const { data: existing } = await supabase
+    .from("bank_accounts")
+    .select("id, institution, owner_id")
+    .eq("kind", kind);
+  const match = (existing ?? []).find(
+    (a) =>
+      a.owner_id === ownerId && sameBank(String(a.institution), institution),
+  );
+
+  if (kind === "bank") {
+    const balance = money(text(formData, "balance"));
+    if (balance === "bad" || balance === null)
+      return fail("Informe o saldo da conta.");
+    const row = {
+      owner_id: ownerId,
+      institution,
+      name: institution,
+      brand_color: bankColor(institution),
+      balance_cents: balance,
+      data_at: new Date().toISOString(),
+    };
+    const { error } = match
+      ? await supabase
+          .from("bank_accounts")
+          .update({ ...row, updated_at: new Date().toISOString() })
+          .eq("id", match.id)
+      : await supabase
+          .from("bank_accounts")
+          .insert({ ...row, household_id: household.id, kind });
+    if (error) return fail("Não foi possível salvar. Tente de novo.");
+    refresh();
+    redirect("/cartoes?ok=conta");
+  }
+
+  const amount = money(text(formData, "amount"));
+  const due = text(formData, "due_date");
+  const limit = money(text(formData, "limit"));
+  const free = money(text(formData, "free"));
+  const closeDay = text(formData, "close_day")
+    ? day(text(formData, "close_day"))
+    : null;
+  if (amount === "bad" || (amount !== null && amount < 0))
+    return fail("Confira o valor da fatura.");
+  if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due))
+    return fail("Confira o vencimento.");
+  if (amount !== null && !due) return fail("Informe quando a fatura vence.");
+  if (limit === "bad" || (limit !== null && limit <= 0))
+    return fail("Confira o limite total.");
+  if (free === "bad" || (free !== null && free < 0))
+    return fail("Confira o limite livre.");
+  if (limit !== null && free !== null && free > limit)
+    return fail("O limite livre não pode passar do limite total.");
+  if (text(formData, "close_day") && !closeDay)
+    return fail("O dia do fechamento vai de 1 a 31.");
+
+  const row: Record<string, unknown> = {
+    owner_id: ownerId,
+    institution,
+    name: institution,
+    brand_color: bankColor(institution),
+  };
+  if (!match) row.environment_id = environmentId;
+  if (limit !== null) row.credit_limit_cents = limit;
+  if (free !== null) row.available_limit_cents = free;
+  if (closeDay) row.close_day = closeDay;
+  if (due) row.due_day = Number(due.slice(8, 10));
+
+  let cardId = match?.id as string | undefined;
+  if (cardId) {
+    const { error } = await supabase
+      .from("bank_accounts")
+      .update({ ...row, updated_at: new Date().toISOString() })
+      .eq("id", cardId);
+    if (error) return fail("Não foi possível salvar. Tente de novo.");
+  } else {
+    const { data, error } = await supabase
+      .from("bank_accounts")
+      .insert({ ...row, household_id: household.id, kind })
+      .select("id")
+      .single();
+    if (error || !data) return fail("Não foi possível salvar. Tente de novo.");
+    cardId = data.id as string;
+  }
+  refresh();
+  if (amount === null) redirect(`/cartoes/${cardId}?ok=cartao`);
+
+  // Já existe no Início uma fatura desse banco no mesmo mês (lançada antes)? Pergunta antes de juntar.
+  const month = `${due.slice(0, 7)}-01`;
+  const { data: sameMonth } = await supabase
+    .from("bills")
+    .select("description, card_bank, card_owner, source_key")
+    .eq("direction", "payable")
+    .neq("status", "canceled")
+    .eq("reference_month", month);
+  const keyed = (sameMonth ?? []).some(
+    (b) => String(b.source_key ?? "") === `card:${cardId}:${due.slice(0, 7)}`,
+  );
+  const legacy = (sameMonth ?? []).some(
+    (b) =>
+      !String(b.source_key ?? "").startsWith("card:") &&
+      (!b.card_owner || b.card_owner === ownerId) &&
+      sameBank(
+        billBank({
+          description: String(b.description),
+          cardBank: (b.card_bank as string | null) ?? null,
+        }),
+        institution,
+      ),
+  );
+  if (legacy && !keyed)
+    redirect(`/cartoes/${cardId}/atualizar?valor=${amount}&vence=${due}`);
+
+  const owner = household.members.find((m) => m.userId === ownerId);
+  const description =
+    household.members.length > 1 && owner
+      ? `Fatura ${institution} · ${firstName(owner.name)}`
+      : `Fatura ${institution}`;
+  const { error } = await supabase.rpc("save_card_bill", {
+    p_card: cardId,
+    p_amount_cents: amount,
+    p_due: due,
+    p_free_cents: null,
+    p_description: description,
+    p_merge: null,
+  });
+  if (error)
+    return fail(
+      error.message.includes("invalid_due")
+        ? "Confira o vencimento."
+        : "Cartão salvo, mas a fatura não entrou. Tente atualizar a fatura.",
+    );
+  refresh();
+  redirect(`/cartoes/${cardId}?ok=fatura`);
 }

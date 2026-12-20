@@ -1,33 +1,9 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { BANKS } from "@/lib/finance/bank-list";
 import { normalize } from "@/lib/import/parse";
 
-// Lista para a busca (os mais usados primeiro). Só aparece ao digitar; qualquer outro nome vale ("Usar …").
-const BANKS = [
-  "Nubank",
-  "Itaú",
-  "Bradesco",
-  "Santander",
-  "Banco do Brasil",
-  "Caixa",
-  "Inter",
-  "C6",
-  "Sicredi",
-  "Sicoob",
-  "Mercado Pago",
-  "PicPay",
-  "BTG",
-  "XP",
-  "PagBank",
-  "Neon",
-  "Banrisul",
-  "Will Bank",
-  "Agibank",
-  "Porto Bank",
-  "Safra",
-  "BRB",
-];
 
 /** Escolha do banco: um campo de busca; os resultados aparecem ao digitar. Depois de escolher, só o banco escolhido. */
 export function BankPicker({

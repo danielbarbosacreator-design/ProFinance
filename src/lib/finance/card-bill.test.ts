@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextDue, readCardBill } from "./card-bill";
+import { nextDue, readCardBill, readScreen } from "./card-bill";
 
 const today = "2026-12-20";
 
@@ -47,5 +47,27 @@ describe("nextDue", () => {
     expect(nextDue(17, "2026-12-10")).toBe("2026-12-17");
     expect(nextDue(17, "2026-12-20")).toBe("2027-01-17");
     expect(nextDue(31, "2027-02-01")).toBe("2027-02-28");
+  });
+});
+
+describe("readScreen (print da tela do app, textos fictícios)", () => {
+  it("cartão: fatura, fecha, vence, limite livre e total", () => {
+    const text = "Cartão de crédito\nFatura atual\nR$ 774,51\nFecha em 10 JAN\nVence em 17 JAN\nLimite disponível de R$ 198,90\nLimite total R$ 1.300,00";
+    expect(readScreen(text, today)).toMatchObject({
+      kind: "credit",
+      bank: null,
+      amountCents: 77451,
+      dueDate: "2027-01-17",
+      closeDate: "2027-01-10",
+      freeCents: 19890,
+      limitCents: 130000,
+    });
+  });
+  it("conta: banco e saldo", () => {
+    const r = readScreen("Sicredi\nConta corrente\nSaldo disponível\nR$ 217,42", today);
+    expect(r).toMatchObject({ kind: "bank", bank: "Sicredi", balanceCents: 21742, amountCents: null });
+  });
+  it("texto sem nada útil: tudo vazio", () => {
+    expect(readScreen("Olá\nBem-vindo", today)).toMatchObject({ kind: null, bank: null, amountCents: null, balanceCents: null });
   });
 });

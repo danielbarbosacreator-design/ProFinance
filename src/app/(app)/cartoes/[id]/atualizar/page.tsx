@@ -47,11 +47,20 @@ async function Update({
   if (!card || card.kind !== "credit") notFound();
   const today = todayISO();
   const isNew = sp.novo === "1";
+  // Veio do print com uma fatura que talvez já esteja no Início: chega preenchido para conferir e juntar.
+  const fromPrint =
+    typeof sp.valor === "string" && /^\d+$/.test(sp.valor)
+      ? Number(sp.valor)
+      : null;
+  const dueFromPrint =
+    typeof sp.vence === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.vence)
+      ? sp.vence
+      : null;
 
   // Vencimento sugerido: o da fatura que acabou de fechar; se ele já passou, o da próxima.
   const cycle = cardCycle(card, today);
-  let defaultDue = card.billDueDate ?? "";
-  if (cycle && card.dueDay) {
+  let defaultDue = dueFromPrint ?? card.billDueDate ?? "";
+  if (!dueFromPrint && cycle && card.dueDay) {
     const closed = nextDue(card.dueDay, addDays(cycle.openedOn, 1));
     defaultDue = closed >= today ? closed : cycle.dueOn;
   }
@@ -127,7 +136,7 @@ async function Update({
         institution={card.institution}
         today={today}
         defaultDue={defaultDue}
-        amountCents={card.billCents}
+        amountCents={fromPrint ?? card.billCents}
         freeCents={card.availableLimitCents}
         isNew={isNew}
         candidates={candidates}

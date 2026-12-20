@@ -2,16 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { AccountForm } from "@/components/finance/account-form";
 import { PageTransition } from "@/components/motion/page-transition";
 import { getHousehold, requireUser } from "@/lib/data";
+import { todayISO } from "@/lib/dates";
+import { getBankAccounts } from "@/lib/finance/bank-data";
 import { getEnvironments } from "@/lib/finance/data";
+import { PrintFlow } from "./print-flow";
 
-export const metadata: Metadata = { title: "Adicionar" };
+export const metadata: Metadata = { title: "Mandar print" };
 
-export default function NewAccountPage({
+export default function PrintPage({
   searchParams,
-}: PageProps<"/cartoes/novo">) {
+}: PageProps<"/cartoes/print">) {
   return (
     <PageTransition>
       <div className="mx-auto max-w-xl">
@@ -24,40 +26,52 @@ export default function NewAccountPage({
         </Link>
         <Suspense
           fallback={
-            <div className="mt-4 h-96 animate-pulse rounded-[22px] bg-card" />
+            <div className="mt-4 h-72 animate-pulse rounded-[22px] bg-card" />
           }
         >
-          <New searchParams={searchParams} />
+          <Print searchParams={searchParams} />
         </Suspense>
       </div>
     </PageTransition>
   );
 }
 
-async function New({
+async function Print({
   searchParams,
 }: {
-  searchParams: PageProps<"/cartoes/novo">["searchParams"];
+  searchParams: PageProps<"/cartoes/print">["searchParams"];
 }) {
   const sp = await searchParams;
   const user = await requireUser();
   const household = await getHousehold(user.id);
   if (!household) redirect("/inicio");
-  const environments = await getEnvironments();
-  const kind = sp.tipo === "conta" ? "bank" : "credit";
+  const [accounts, environments] = await Promise.all([
+    getBankAccounts(),
+    getEnvironments(),
+  ]);
+  const manual = sp.manual === "1";
   return (
     <>
       <h1 className="rise mt-3 text-[26px] font-semibold leading-tight tracking-tight">
-        Adicionar
+        {manual ? "Cartão ou conta" : "Mande um print"}
       </h1>
       <p className="mt-1 text-sm text-soft">
-        Sem conectar banco e sem senha: você informa o que vê no app do banco.
+        Do cartão: fatura e limite. Da conta: saldo. Sem conectar banco e sem
+        senha.
       </p>
-      <AccountForm
-        kind={kind}
+      <PrintFlow
+        today={todayISO()}
         members={household.members.map((m) => ({ id: m.userId, name: m.name }))}
         environments={environments.map((e) => ({ id: e.id, name: e.name }))}
         meId={user.id}
+        existing={accounts.map((a) => ({
+          id: a.id,
+          kind: a.kind,
+          institution: a.institution,
+          ownerId: a.ownerId,
+        }))}
+        startManual={manual}
+        startKind={sp.tipo === "conta" ? "bank" : "credit"}
       />
     </>
   );

@@ -136,6 +136,11 @@ async function Detail({
 
   return (
     <>
+      {sp.ok === "cartao" && (
+        <p className="pop-in mt-4 rounded-2xl bg-paid-soft px-4 py-3 text-sm font-medium text-paid-ink">
+          Cartão salvo.
+        </p>
+      )}
       {sp.ok === "fatura" && (
         <p className="pop-in mt-4 rounded-2xl bg-paid-soft px-4 py-3 text-sm font-medium text-paid-ink">
           Fatura salva e lançada no Início.

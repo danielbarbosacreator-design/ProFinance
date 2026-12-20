@@ -2,6 +2,7 @@
 // Nunca chuta: o que não encontrar fica vazio e a pessoa preenche na tela de conferir.
 
 import { normalize, parseDate, parseSignedAmount } from "../import/parse";
+import { BANKS } from "./bank-list";
 
 export type CardBillRead = {
   amountCents: number | null;
@@ -150,4 +151,46 @@ export function nextDue(dueDay: number, today: string): string {
     `${yy}-${String(mm).padStart(2, "0")}-${String(Math.min(dueDay, last(yy, mm))).padStart(2, "0")}`;
   if (d <= Math.min(dueDay, last(y, m))) return pick(y, m);
   return m === 12 ? pick(y + 1, 1) : pick(y, m + 1);
+}
+
+export type ScreenRead = CardBillRead & {
+  /** Cartão (fatura/limite) ou conta (saldo); null quando o texto não deixa claro. */
+  kind: "credit" | "bank" | null;
+  bank: string | null;
+  limitCents: number | null;
+  closeDate: string | null;
+  balanceCents: number | null;
+};
+
+function labeled(lines: string[], norm: string[], test: (l: string) => boolean): number | null {
+  const i = norm.findIndex(test);
+  return i >= 0 ? amountNear(lines, norm, i) : null;
+}
+
+/**
+ * Print da tela do cartão ou da conta no app do banco (ou PDF da fatura/extrato):
+ * o que der para ler — banco, fatura, vencimento, fechamento, limites ou saldo. Nada é chutado.
+ */
+export function readScreen(text: string, today: string): ScreenRead {
+  const bill = readCardBill(text, today);
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const norm = lines.map(normalize);
+  const all = ` ${norm.join(" ")} `;
+
+  const credit = /fatura|limite|cartao de credito|credito/.test(all);
+  const account = /saldo|conta corrente|na conta|em conta/.test(all);
+  const kind = credit && !(/saldo/.test(all) && !/fatura/.test(all)) ? "credit" : account ? "bank" : null;
+
+  const bank = BANKS.find((b) => all.includes(` ${normalize(b)} `)) ?? null;
+
+  const limitCents = labeled(lines, norm, (l) => /limite (total|de credito|do cartao)/.test(l) && !/disponivel/.test(l));
+  let closeDate: string | null = null;
+  for (let i = 0; i < norm.length && !closeDate; i++) {
+    if (/fecha/.test(norm[i])) closeDate = dateIn(lines[i], today) ?? (lines[i + 1] ? dateIn(lines[i + 1], today) : null);
+  }
+  const balanceCents =
+    labeled(lines, norm, (l) => /saldo (disponivel|em conta|atual|final|total)/.test(l)) ??
+    (kind === "bank" ? labeled(lines, norm, (l) => /^saldo\b/.test(l) && !/anterior/.test(l)) : null);
+
+  return { ...bill, kind, bank, limitCents, closeDate, balanceCents };
 }

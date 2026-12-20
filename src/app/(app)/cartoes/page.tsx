@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { CardFace } from "@/components/finance/bank-card";
 import { HideValuesToggle } from "@/components/hide-values-toggle";
 import { AnimatedMoney } from "@/components/motion/animated-money";
 import { PageTransition } from "@/components/motion/page-transition";
@@ -13,11 +12,13 @@ import {
   bankSummary,
   bestCardToday,
   billUpdateDue,
+  cardCycle,
   cardTheme,
-  type CardView,
 } from "@/lib/finance/banks";
 import { formatBRL } from "@/lib/money";
+import { createClient } from "@/lib/supabase/server";
 import { CartIcon, firstName, updatedLabel } from "./parts";
+import { Wallet, type WalletBill, type WalletItem } from "./wallet";
 
 export const metadata: Metadata = { title: "Cartões" };
 
@@ -73,8 +74,63 @@ async function Cards({
     (c) => c.billCents !== null && billUpdateDue(c, today).due,
   );
 
+  // Faturas de cada cartão (as que entraram pelo cartão), mais recentes primeiro.
+  const supabase = await createClient();
+  const { data: billRows } = await supabase
+    .from("bills")
+    .select("source_key, due_date, amount_cents, status, reference_month")
+    .like("source_key", "card:%")
+    .neq("status", "canceled")
+    .order("reference_month", { ascending: false })
+    .limit(300);
+  const billsOf = new Map<string, WalletBill[]>();
+  for (const b of billRows ?? []) {
+    const cardId = String(b.source_key).split(":")[1];
+    const list = billsOf.get(cardId) ?? [];
+    if (list.length < 12)
+      list.push({
+        month: String(b.reference_month).slice(0, 7),
+        dueDate: (b.due_date as string | null) ?? null,
+        amountCents: b.amount_cents === null ? null : Number(b.amount_cents),
+        status: String(b.status),
+      });
+    billsOf.set(cardId, list);
+  }
+  const items: WalletItem[] = [
+    ...s.cards.map((c) => {
+      const cycle = cardCycle(c, today);
+      const upd = billUpdateDue(c, today);
+      return {
+        kind: "credit" as const,
+        id: c.id,
+        card: c,
+        owner: showOwner ? who(c.ownerId) : null,
+        closesOn: cycle?.closesOn ?? null,
+        dueOn: cycle?.dueOn ?? null,
+        updateDue: c.billCents !== null && upd.due,
+        closedOn: upd.closedOn,
+        updated: updatedLabel(c.dataAt, today),
+        bills: billsOf.get(c.id) ?? [],
+      };
+    }),
+    ...s.banks.map((b) => ({
+      kind: "bank" as const,
+      id: b.id,
+      institution: b.institution,
+      brandColor: b.brandColor,
+      owner: showOwner ? who(b.ownerId) : null,
+      balanceCents: b.balanceCents,
+      updated: updatedLabel(b.dataAt, today),
+    })),
+  ];
+
   return (
     <>
+      {sp.ok === "conta" && (
+        <p className="pop-in mb-3 rounded-2xl bg-paid-soft px-4 py-3 text-sm font-medium text-paid-ink">
+          Conta salva.
+        </p>
+      )}
       <div className="rise flex items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">Cartões</h1>
         <HideValuesToggle />
@@ -186,61 +242,10 @@ async function Cards({
             </div>
           )}
 
-          {s.cards.length > 0 && (
-            <ul className="stagger mt-4 space-y-3">
-              {s.cards.map((c) => (
-                <CardItem
-                  key={c.id}
-                  card={c}
-                  owner={showOwner ? who(c.ownerId) : null}
-                  today={today}
-                />
-              ))}
-            </ul>
-          )}
-
-          {s.banks.length > 0 && (
-            <section className="mt-7">
-              <h2 className="mb-2 px-1 text-[17px] font-semibold">Contas</h2>
-              <ul className="divide-y divide-veil/[0.06] overflow-hidden rounded-[20px] border border-veil/[0.07] bg-veil/[0.04]">
-                {s.banks.map((b) => (
-                  <li key={b.id}>
-                    <Link
-                      href={`/cartoes/${b.id}`}
-                      className="flex items-center gap-3 px-4 py-3"
-                    >
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ background: cardTheme(b.brandColor).dot }}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-medium">
-                          {b.institution}
-                        </span>
-                        <span className="block text-xs text-muted">
-                          {showOwner ? `${who(b.ownerId)} · ` : ""}
-                          {updatedLabel(b.dataAt, today).replace(
-                            "atualizada",
-                            "atualizado",
-                          )}
-                        </span>
-                      </span>
-                      <span className="money shrink-0 text-[15px] font-semibold">
-                        {b.balanceCents === null
-                          ? "—"
-                          : formatBRL(b.balanceCents)}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          <div className="mt-5 grid grid-cols-2 gap-2.5">
-            <AddLink href="/cartoes/novo">Adicionar cartão</AddLink>
-            <AddLink href="/cartoes/novo?tipo=conta">Adicionar conta</AddLink>
-          </div>
+          <Wallet items={items} />
+          <p className="mt-6 text-center text-xs text-muted">
+            Para adicionar ou atualizar, toque no + e mande o print.
+          </p>
         </>
       )}
     </>
@@ -251,76 +256,34 @@ function Welcome() {
   return (
     <section className="rise mt-5 rounded-[26px] border border-veil/[0.07] bg-veil/[0.04] p-5">
       <h2 className="text-[20px] font-semibold leading-snug">
-        Seus cartões, sem dar acesso ao banco
+        Seus cartões e contas, sem dar acesso ao banco
       </h2>
-      <p className="mt-2 text-sm text-soft">
-        Cadastre o cartão com o limite e os dias de fechamento e vencimento.
-        Depois, uma vez por mês, mande o print ou o PDF da fatura: ela entra no
-        Início como conta a pagar.
-      </p>
+      <ol className="mt-4 space-y-3">
+        {[
+          "Abra o app do banco na tela do cartão ou da conta.",
+          "Tire um print.",
+          "Mande aqui: o app lê a fatura, o limite ou o saldo, e você confere.",
+        ].map((t, i) => (
+          <li key={t} className="flex gap-3 text-sm">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-veil/10 text-xs font-semibold">
+              {i + 1}
+            </span>
+            <span className="pt-0.5 text-soft">{t}</span>
+          </li>
+        ))}
+      </ol>
       <Link
-        href="/cartoes/novo"
-        className="press mt-4 flex w-full items-center justify-center rounded-xl bg-brand py-3.5 text-[15px] font-semibold text-on-brand"
+        href="/cartoes/print"
+        className="press mt-5 flex w-full items-center justify-center rounded-xl bg-brand py-3.5 text-[15px] font-semibold text-on-brand"
       >
-        Adicionar cartão
+        Mandar print
       </Link>
       <Link
-        href="/cartoes/novo?tipo=conta"
-        className="mt-3 block text-center text-sm font-medium text-soft"
+        href="/cartoes/print?manual=1"
+        className="mt-3 block text-center text-sm text-muted"
       >
-        Adicionar conta (saldo)
+        Preencher sem print
       </Link>
     </section>
-  );
-}
-
-function AddLink({
-  href,
-  children,
-}: {
-  href: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Link
-      href={href}
-      className="press flex items-center justify-center gap-1.5 rounded-[18px] border border-dashed border-veil/[0.16] py-3 text-sm font-medium text-soft"
-    >
-      <span aria-hidden="true">+</span> {children}
-    </Link>
-  );
-}
-
-function CardItem({
-  card,
-  owner,
-  today,
-}: {
-  card: CardView;
-  owner: string | null;
-  today: string;
-}) {
-  const due = card.billDueDate;
-  return (
-    <li className="rounded-[26px] border border-veil/[0.07] bg-veil/[0.04] p-2.5">
-      <Link href={`/cartoes/${card.id}`} className="press block">
-        <CardFace card={card} owner={owner} />
-        <span className="flex items-end justify-between gap-3 px-2 pb-1 pt-3">
-          <span className="min-w-0">
-            <span className="block text-[11px] text-muted">
-              {due
-                ? `Fatura · ${due < today ? "venceu" : "vence"} ${shortDate(due)}`
-                : "Fatura"}
-            </span>
-            <span className="money mt-0.5 block text-base font-semibold">
-              {card.billCents === null ? "—" : formatBRL(card.billCents)}
-            </span>
-          </span>
-          <span className="shrink-0 text-right text-[11px] text-muted">
-            {updatedLabel(card.dataAt, today)}
-          </span>
-        </span>
-      </Link>
-    </li>
   );
 }
