@@ -48,7 +48,9 @@ export function CardFace({
             {card.institution}
           </p>
           <p className="truncate text-xs" style={{ color: soft }}>
-            {cap(card.name)} · crédito
+            {card.name && card.name !== card.institution
+              ? `${cap(card.name)} · crédito`
+              : "Cartão de crédito"}
           </p>
         </div>
         {owner && (

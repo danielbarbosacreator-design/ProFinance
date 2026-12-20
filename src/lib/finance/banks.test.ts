@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bankSummary,
+  billUpdateDue,
   bestCardToday,
   billPayment,
   cardCycle,
@@ -9,11 +10,8 @@ import {
   cardTheme,
   cardView,
   installment,
-  oldestDataAt,
-  parseItemIds,
   purchaseCycle,
   withoutInstallment,
-  syncErrorMessage,
   type BankAccount,
   type BankTx,
 } from "./banks";
@@ -33,22 +31,11 @@ const base: BankAccount = {
   dataAt: "2026-12-19T17:13:08Z",
   brandColor: "#8a05be",
   cardBrand: "MASTERCARD",
+  dueDay: null,
+  environmentId: null,
   closeDay: 10,
   updatedAt: "2026-12-19T10:00:00Z",
 };
-
-describe("parseItemIds", () => {
-  it("pega só UUIDs, sem repetir, de texto com rótulos", () => {
-    const text = `Nubank: BE7B3459-f31c-43b4-8ff1-8e402889d2be\nSicredi 43777d9d-b796-4189-8f4d-2652450d6586, be7b3459-f31c-43b4-8ff1-8e402889d2be`;
-    expect(parseItemIds(text)).toEqual([
-      "be7b3459-f31c-43b4-8ff1-8e402889d2be",
-      "43777d9d-b796-4189-8f4d-2652450d6586",
-    ]);
-  });
-  it("texto vazio dá lista vazia", () => {
-    expect(parseItemIds("")).toEqual([]);
-  });
-});
 
 describe("cardView", () => {
   it("calcula usado e marca perto do limite", () => {
@@ -137,27 +124,6 @@ describe("cardPurchasesInMonth", () => {
   });
 });
 
-describe("syncErrorMessage", () => {
-  it("traduz códigos conhecidos", () => {
-    expect(syncErrorMessage("credenciais_invalidas")).toMatch(/Client ID/);
-    expect(syncErrorMessage("pluggy /items/:id 404")).toMatch(/não existe/);
-    expect(syncErrorMessage(null)).toBeNull();
-  });
-});
-
-describe("oldestDataAt", () => {
-  it("pega o dado mais velho e ignora vazios", () => {
-    expect(
-      oldestDataAt([
-        { ...base, dataAt: "2026-12-19T18:00:00Z" },
-        { ...base, dataAt: "2026-12-19T17:13:08Z" },
-        { ...base, dataAt: null },
-      ]),
-    ).toBe("2026-12-19T17:13:08Z");
-    expect(oldestDataAt([{ ...base, dataAt: null }])).toBeNull();
-  });
-});
-
 describe("purchaseCycle", () => {
   it("depois do fechamento: cai na fatura do mês seguinte", () => {
     expect(purchaseCycle("2026-12-19", 10, 17)).toEqual({
@@ -191,7 +157,7 @@ describe("purchaseCycle", () => {
 describe("cardCycle e bestCardToday", () => {
   it("sem dia de fechamento não calcula", () => {
     expect(
-      cardCycle({ closeDay: null, billDueDate: "2026-12-17" }, "2026-12-19"),
+      cardCycle({ closeDay: null, billDueDate: "2026-12-17", dueDay: null }, "2026-12-19"),
     ).toBeNull();
   });
   it("escolhe o que paga mais tarde e tem limite livre", () => {
@@ -305,5 +271,31 @@ describe("currentBill", () => {
       cents: 65121,
       fromPurchases: false,
     });
+  });
+});
+
+describe("billUpdateDue", () => {
+  const card = {
+    ...base,
+    closeDay: 10,
+    dueDay: 17,
+    billCents: 77451,
+    billDueDate: "2027-01-17",
+  };
+  it("nunca informada: precisa", () => {
+    expect(
+      billUpdateDue({ ...card, billCents: null, dataAt: null }, "2026-12-20")
+        .due,
+    ).toBe(true);
+  });
+  it("atualizada depois do último fechamento: não precisa", () => {
+    expect(
+      billUpdateDue({ ...card, dataAt: "2026-12-12T10:00:00Z" }, "2026-12-20"),
+    ).toEqual({ due: false, closedOn: "2026-12-10" });
+  });
+  it("o cartão fechou depois da última atualização: precisa", () => {
+    expect(
+      billUpdateDue({ ...card, dataAt: "2026-12-12T10:00:00Z" }, "2027-01-11"),
+    ).toEqual({ due: true, closedOn: "2027-01-10" });
   });
 });

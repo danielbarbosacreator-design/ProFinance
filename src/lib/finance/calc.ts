@@ -338,9 +338,7 @@ export function payoffPlan(
 }
 
 /** Parcelas futuras estimadas de contas parceladas (mesmo valor e dia, meses seguintes). Não grava nada. */
-export function futureInstallments(
-  bills: Bill[],
-): {
+export function futureInstallments(bills: Bill[]): {
   description: string;
   dueMonth: string;
   amountCents: number;

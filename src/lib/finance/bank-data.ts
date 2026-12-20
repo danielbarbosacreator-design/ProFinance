@@ -2,13 +2,13 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import type { BankAccount, BankTx } from "./banks";
 
-// Leituras das contas e compras vindas do banco. O RLS limita tudo ao espaço da pessoa.
+// Leituras das contas e cartões cadastrados. O RLS limita tudo ao espaço da pessoa.
 
 type Row = Record<string, unknown>;
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 const ACC_COLS =
-  "id, owner_id, institution, kind, name, number, balance_cents, credit_limit_cents, available_limit_cents, bill_cents, bill_due_date, data_at, brand_color, card_brand, close_day, updated_at";
+  "id, owner_id, institution, kind, name, number, balance_cents, credit_limit_cents, available_limit_cents, bill_cents, bill_due_date, data_at, brand_color, card_brand, close_day, due_day, environment_id, updated_at";
 const TX_COLS =
   "id, account_id, owner_id, occurred_on, description, amount_cents, direction";
 
@@ -29,6 +29,8 @@ function toAccount(r: Row): BankAccount {
     brandColor: (r.brand_color as string | null) ?? null,
     cardBrand: (r.card_brand as string | null) ?? null,
     closeDay: num(r.close_day),
+    dueDay: num(r.due_day),
+    environmentId: (r.environment_id as string | null) ?? null,
     updatedAt: String(r.updated_at),
   };
 }
@@ -89,16 +91,4 @@ export async function getBankTxs(opts: {
     );
   const { data } = await q;
   return ((data ?? []) as Row[]).map(toTx);
-}
-
-export type LinkStatus = {
-  connected: boolean;
-  last_sync_at: string | null;
-  last_error: string | null;
-} | null;
-
-export async function getLinkStatus(): Promise<LinkStatus> {
-  const supabase = await createClient();
-  const { data } = await supabase.rpc("pluggy_link_status");
-  return ((data ?? []) as NonNullable<LinkStatus>[])[0] ?? null;
 }

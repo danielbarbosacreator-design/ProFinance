@@ -1,4 +1,4 @@
-// Contas e cartões vindos do banco (Pluggy). Tudo calculado a partir dos registros reais.
+// Contas e cartões cadastrados pela pessoa (sem conexão com banco). Tudo calculado a partir dos registros.
 
 export type BankAccount = {
   id: string;
@@ -16,6 +16,8 @@ export type BankAccount = {
   brandColor: string | null;
   cardBrand: string | null;
   closeDay: number | null;
+  dueDay: number | null;
+  environmentId: string | null;
   updatedAt: string;
 };
 
@@ -34,13 +36,6 @@ export type CardView = BankAccount & {
   usedPct: number | null;
   level: "ok" | "near" | "full" | "unknown";
 };
-
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
-
-/** Tira os IDs das conexões de qualquer texto colado (um por linha, com vírgula ou junto com rótulos). */
-export function parseItemIds(text: string): string[] {
-  return [...new Set((text.match(UUID) ?? []).map((s) => s.toLowerCase()))];
-}
 
 export function isUuid(text: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -101,33 +96,6 @@ export function cardPurchasesInMonth(
   };
 }
 
-/** Mensagem amigável para o último erro de sincronização. */
-export function syncErrorMessage(
-  code: string | null | undefined,
-): string | null {
-  if (!code) return null;
-  if (code === "credenciais_invalidas")
-    return "O Pluggy recusou o Client ID ou o Secret. Gere um novo no MeuPluggy e cole de novo.";
-  if (code === "sem_conexoes")
-    return "Nenhuma conexão encontrada. Cole os IDs das conexões (itemId) que aparecem no MeuPluggy.";
-  if (code === "segredo_ausente")
-    return "A chave não foi encontrada. Conecte de novo.";
-  if (/ 404$/.test(code))
-    return "Uma das conexões não existe mais no MeuPluggy. Confira os IDs.";
-  if (/ 40[13]$/.test(code))
-    return "O MeuPluggy não liberou uma das conexões. Confira se ela está marcada no Acesso via API.";
-  return "O banco não respondeu agora. Tente atualizar daqui a pouco.";
-}
-
-/** Momento mais antigo em que um banco mandou os dados (o que a tela pode garantir). */
-export function oldestDataAt(accounts: BankAccount[]): string | null {
-  const ts = accounts
-    .map((a) => a.dataAt)
-    .filter((d): d is string => !!d)
-    .sort();
-  return ts[0] ?? null;
-}
-
 // ---------- datas (ISO yyyy-mm-dd, sem fuso) ----------
 
 /** Data no mês (m pode passar de 0–11) com o dia limitado ao último dia do mês. */
@@ -170,17 +138,34 @@ export function purchaseCycle(
   return { openedOn, closesOn, dueOn };
 }
 
-/** Ciclo do cartão: precisa do dia de fechamento (a pessoa informa) e do dia de vencimento (vem da última fatura). */
+/** Ciclo do cartão: precisa do dia que fecha e do dia que vence (os dois a pessoa informa no cadastro). */
 export function cardCycle(
-  card: Pick<BankAccount, "closeDay" | "billDueDate">,
+  card: Pick<BankAccount, "closeDay" | "billDueDate" | "dueDay">,
   today: string,
 ): Cycle | null {
-  if (!card.closeDay || !card.billDueDate) return null;
-  return purchaseCycle(
-    today,
-    card.closeDay,
-    Number(card.billDueDate.slice(8, 10)),
-  );
+  const due =
+    card.dueDay ??
+    (card.billDueDate ? Number(card.billDueDate.slice(8, 10)) : null);
+  if (!card.closeDay || !due) return null;
+  return purchaseCycle(today, card.closeDay, due);
+}
+
+/**
+ * Precisa atualizar a fatura? Sim quando nunca foi informada ou quando o cartão fechou
+ * depois da última atualização. closedOn é o dia do último fechamento (quando se sabe).
+ */
+export function billUpdateDue(
+  card: Pick<
+    BankAccount,
+    "closeDay" | "billDueDate" | "dueDay" | "dataAt" | "billCents"
+  >,
+  today: string,
+): { due: boolean; closedOn: string | null } {
+  const cycle = cardCycle(card, today);
+  const closedOn = cycle ? cycle.openedOn : null;
+  if (card.billCents === null || !card.dataAt) return { due: true, closedOn };
+  if (!closedOn) return { due: false, closedOn };
+  return { due: card.dataAt.slice(0, 10) < closedOn, closedOn };
 }
 
 /**
@@ -298,7 +283,7 @@ function mix(
   return `rgb(${c(r, r2)} ${c(g, g2)} ${c(b, b2)})`;
 }
 
-/** Cores do cartão a partir da cor do banco (enviada pelo Pluggy). Sem cor: grafite. */
+/** Cores do cartão a partir da cor do banco (da tabela de cores dos bancos). Sem cor: grafite. */
 export function cardTheme(hex: string | null) {
   if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) {
     return {

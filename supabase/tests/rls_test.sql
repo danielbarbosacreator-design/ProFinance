@@ -185,7 +185,7 @@ reset role;
 do $$ begin assert (select count(*) from public.push_subscriptions) = 1, 'FALHOU: assinatura duplicada'; end $$;
 \echo 'OK: lembretes isolados por pessoa'
 
--- bancos: o espaço vê as contas e compras dos dois; outro espaço não vê nada; ninguém escreve direto
+-- bancos: o espaço vê as contas e compras dos dois; outro espaço não vê nem mexe
 reset role;
 insert into public.bank_accounts (household_id, owner_id, pluggy_account_id, item_id, institution, kind, name, balance_cents)
 select m.household_id, m.user_id, 'acc-teste-a', 'item-a', 'Banco Teste', 'bank', 'Conta', 1204
@@ -196,14 +196,14 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 set role authenticated;
 do $$ begin assert (select count(*) from public.bank_accounts) = 1, 'FALHOU: dono não vê a conta'; end $$;
 do $$ begin assert (select count(*) from public.bank_transactions) = 1, 'FALHOU: dono não vê a compra'; end $$;
-select pg_temp.expect_error($q$ update public.bank_accounts set balance_cents = 0 $q$, 'permission denied');
-select pg_temp.expect_error($q$ select * from private.pluggy_links $q$, 'permission denied');
+select pg_temp.expect_error($q$ update public.bank_transactions set amount_cents = 0 $q$, 'permission denied');
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
 do $$ begin assert (select count(*) from public.bank_accounts) = 0, 'FALHOU: outro espaço viu a conta'; end $$;
 do $$ begin assert (select count(*) from public.bank_transactions) = 0, 'FALHOU: outro espaço viu a compra'; end $$;
-reset role; set role anon;
-select pg_temp.expect_error($q$ select public.pluggy_link_status() $q$, 'permission denied');
+update public.bank_accounts set balance_cents = 0;
+delete from public.bank_accounts;
 reset role;
+do $$ begin assert (select balance_cents from public.bank_accounts where pluggy_account_id = 'acc-teste-a') = 1204, 'FALHOU: outro espaço mexeu na conta'; end $$;
 -- dia de fechamento: quem é do espaço define; outro espaço não alcança
 insert into public.bank_accounts (household_id, owner_id, pluggy_account_id, item_id, institution, kind, name, credit_limit_cents, available_limit_cents)
 select m.household_id, m.user_id, 'card-teste-a', 'item-a', 'Banco Teste', 'credit', 'Gold', 130000, 14879
@@ -222,6 +222,58 @@ select pg_temp.expect_error($q$ select public.set_card_close_day((select id from
 reset role;
 do $$ begin assert (select close_day from public.bank_accounts where pluggy_account_id = 'card-teste-a') = 10, 'FALHOU: outro espaço mudou o dia'; end $$;
 \echo 'OK: bancos isolados por espaço'
+
+-- cartões e contas à mão: o espaço cadastra e atualiza; a fatura vira uma conta só por mês; outro espaço não alcança
+reset role;
+create temp table hh_c as select household_id from public.household_members where user_id = '00000000-0000-0000-0000-00000000000c';
+grant select on hh_c to authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+insert into public.bank_accounts (household_id, owner_id, institution, kind, name, balance_cents)
+select m.household_id, m.user_id, 'Banco Manual', 'bank', 'Banco Manual', 50000
+from public.household_members m where m.user_id = '00000000-0000-0000-0000-00000000000a';
+insert into public.bank_accounts (household_id, owner_id, institution, kind, name, credit_limit_cents, available_limit_cents, close_day, due_day)
+select m.household_id, m.user_id, 'Banco Manual', 'credit', 'Banco Manual', 130000, 50000, 10, 17
+from public.household_members m where m.user_id = '00000000-0000-0000-0000-00000000000a';
+update public.bank_accounts set balance_cents = 40000 where institution = 'Banco Manual' and kind = 'bank';
+do $$ begin assert (select balance_cents from public.bank_accounts where institution = 'Banco Manual' and kind = 'bank') = 40000, 'FALHOU: não atualizou o saldo'; end $$;
+select pg_temp.expect_error($q$
+  insert into public.bank_accounts (household_id, owner_id, pluggy_account_id, institution, kind, name)
+  select m.household_id, m.user_id, 'falso', 'X', 'bank', 'X' from public.household_members m where m.user_id = '00000000-0000-0000-0000-00000000000a'
+$q$, 'permission denied');
+select pg_temp.expect_error($q$
+  insert into public.bank_accounts (household_id, owner_id, institution, kind, name)
+  select (select household_id from hh_c), '00000000-0000-0000-0000-00000000000a', 'X', 'bank', 'X'
+$q$, 'row-level security');
+select pg_temp.expect_error($q$
+  insert into public.bank_accounts (household_id, owner_id, institution, kind, name)
+  select m.household_id, '00000000-0000-0000-0000-00000000000c', 'X', 'bank', 'X' from public.household_members m where m.user_id = '00000000-0000-0000-0000-00000000000a'
+$q$, 'row-level security');
+select public.save_card_bill((select id from public.bank_accounts where institution = 'Banco Manual' and kind = 'credit'), 77451, current_date + 20, 19890, 'Fatura Banco Manual');
+select public.save_card_bill((select id from public.bank_accounts where institution = 'Banco Manual' and kind = 'credit'), 77454, current_date + 20, null, 'Fatura Banco Manual');
+do $$ begin
+  assert (select count(*) from public.bills where source_key like 'card:%') = 1, 'FALHOU: fatura duplicou';
+  assert (select amount_cents from public.bills where source_key like 'card:%') = 77454, 'FALHOU: fatura não atualizou o valor';
+  assert (select card_bank from public.bills where source_key like 'card:%') = 'Banco Manual', 'FALHOU: fatura sem banco';
+  assert (select bill_cents from public.bank_accounts where institution = 'Banco Manual' and kind = 'credit') = 77454, 'FALHOU: cartão sem a fatura';
+  assert (select available_limit_cents from public.bank_accounts where institution = 'Banco Manual' and kind = 'credit') = 19890, 'FALHOU: limite livre sumiu';
+end $$;
+select pg_temp.expect_error($q$ select public.save_card_bill((select id from public.bank_accounts where institution = 'Banco Manual' and kind = 'credit'), -1, current_date, null, null) $q$, 'invalid_amount');
+reset role;
+create temp table card_manual as select id from public.bank_accounts where institution = 'Banco Manual' and kind = 'credit';
+grant select on card_manual to authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+set role authenticated;
+select pg_temp.expect_error($q$ select public.save_card_bill((select id from card_manual), 100, current_date, null, null) $q$, 'not_found');
+reset role;
+do $$ begin assert (select bill_cents from public.bank_accounts where id = (select id from card_manual)) = 77454, 'FALHOU: outro espaço mudou a fatura'; end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+delete from public.bank_accounts where institution = 'Banco Manual';
+reset role;
+do $$ begin assert (select count(*) from public.bank_accounts where institution = 'Banco Manual') = 0, 'FALHOU: não removeu'; end $$;
+delete from public.bills where source_key like 'card:%';
+\echo 'OK: cartões à mão isolados e fatura sem duplicar'
 
 -- importação: entra uma vez só, extrato vira pago na data do banco, outro espaço não importa
 create temp table env_a as

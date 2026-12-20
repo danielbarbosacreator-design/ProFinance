@@ -2,27 +2,30 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { AccountForm } from "@/components/finance/account-form";
 import { CardFace } from "@/components/finance/bank-card";
 import { PageTransition } from "@/components/motion/page-transition";
 import { getHousehold, requireUser } from "@/lib/data";
 import { shortDate, todayISO } from "@/lib/dates";
-import { getBankAccount, getBankTxs } from "@/lib/finance/bank-data";
+import { getBankAccount } from "@/lib/finance/bank-data";
 import {
-  addDays,
-  billPayment,
+  billUpdateDue,
   cardCycle,
+  cardTheme,
   cardView,
-  currentBill,
-  installment,
   isUuid,
 } from "@/lib/finance/banks";
+import { getEnvironments } from "@/lib/finance/data";
 import { formatBRL } from "@/lib/money";
-import { TxRow, firstName } from "../parts";
-import { CloseDayForm } from "./close-day-form";
+import { firstName, updatedLabel } from "../parts";
+import { RemoveButton } from "./remove-button";
 
 export const metadata: Metadata = { title: "Cartão" };
 
-export default function CardPage({ params }: PageProps<"/cartoes/[id]">) {
+export default function CardPage({
+  params,
+  searchParams,
+}: PageProps<"/cartoes/[id]">) {
   return (
     <PageTransition>
       <div className="mx-auto max-w-xl">
@@ -38,61 +41,106 @@ export default function CardPage({ params }: PageProps<"/cartoes/[id]">) {
             <div className="mt-4 h-[210px] animate-pulse rounded-[22px] bg-card" />
           }
         >
-          <CardDetail params={params} />
+          <Detail params={params} searchParams={searchParams} />
         </Suspense>
       </div>
     </PageTransition>
   );
 }
 
-async function CardDetail({
+async function Detail({
   params,
+  searchParams,
 }: {
   params: PageProps<"/cartoes/[id]">["params"];
+  searchParams: PageProps<"/cartoes/[id]">["searchParams"];
 }) {
-  const { id } = await params;
-  if (!isUuid(id)) notFound();
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
   const user = await requireUser();
+  if (!isUuid(id)) notFound();
   const household = await getHousehold(user.id);
   if (!household) redirect("/inicio");
+  const [raw, environments] = await Promise.all([
+    getBankAccount(id),
+    getEnvironments(),
+  ]);
+  if (!raw) notFound();
 
-  const raw = await getBankAccount(id);
-  if (!raw || raw.kind !== "credit") notFound();
-  const card = cardView(raw);
   const today = todayISO();
-  const txs = await getBankTxs({
-    since: addDays(today, -62),
-    accountIds: [card.id],
-  });
-
+  const members = household.members.map((m) => ({
+    id: m.userId,
+    name: m.name,
+  }));
+  const ownerName =
+    household.members.find((m) => m.userId === raw.ownerId)?.name ?? "";
   const owner =
-    household.members.length > 1
-      ? firstName(
-          household.members.find((m) => m.userId === card.ownerId)?.name ?? "",
-        ) || null
-      : null;
-  const cycle = cardCycle(card, today);
-  const paid = billPayment(card, txs);
-  const bill = currentBill(card, txs, cycle);
-  const since = cycle ? cycle.openedOn : addDays(today, -30);
-  // O banco já manda as parcelas futuras com data adiante: elas não são desta fatura.
-  const until = cycle ? cycle.closesOn : addDays(today, 1);
-  const buys = txs.filter(
-    (t) =>
-      t.direction === "out" && t.occurredOn >= since && t.occurredOn < until,
+    household.members.length > 1 && ownerName ? firstName(ownerName) : null;
+  const values = {
+    id: raw.id,
+    kind: raw.kind,
+    institution: raw.institution,
+    ownerId: raw.ownerId,
+    environmentId: raw.environmentId,
+    limitCents: raw.creditLimitCents,
+    freeCents: raw.availableLimitCents,
+    closeDay: raw.closeDay,
+    dueDay: raw.dueDay,
+    balanceCents: raw.balanceCents,
+  };
+  const form = (
+    <AccountForm
+      kind={raw.kind}
+      values={values}
+      members={members}
+      environments={environments.map((e) => ({ id: e.id, name: e.name }))}
+      meId={user.id}
+    />
   );
-  const later = txs
-    .filter((t) => t.direction === "out" && t.occurredOn >= until)
-    .sort((a, b) => a.occurredOn.localeCompare(b.occurredOn));
-  const laterTotal = later.reduce((s, t) => s + t.amountCents, 0);
-  const buysTotal = buys.reduce((s, t) => s + t.amountCents, 0);
-  const ending = buys.filter((t) => {
-    const p = installment(t.description);
-    return p && p.n === p.of;
-  }).length;
+
+  if (raw.kind === "bank") {
+    return (
+      <>
+        <section className="rise mt-4 rounded-[22px] border border-veil/[0.07] bg-veil/[0.04] p-5">
+          <p className="flex items-center gap-2 text-sm text-soft">
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{ background: cardTheme(raw.brandColor).dot }}
+            />
+            Conta {raw.institution}
+            {owner ? ` · ${owner}` : ""}
+          </p>
+          <p className="money mt-2 text-[32px] font-semibold leading-none">
+            {raw.balanceCents === null ? "—" : formatBRL(raw.balanceCents)}
+          </p>
+          <p className="mt-2 text-xs text-muted">
+            Saldo{" "}
+            {updatedLabel(raw.dataAt, today).replace(
+              "atualizada",
+              "atualizado",
+            )}
+          </p>
+        </section>
+        <h2 className="mt-6 px-1 text-[17px] font-semibold">Atualizar saldo</h2>
+        {form}
+        <div className="mt-6">
+          <RemoveButton id={raw.id} label="conta" />
+        </div>
+      </>
+    );
+  }
+
+  const card = cardView(raw);
+  const cycle = cardCycle(card, today);
+  const due = billUpdateDue(card, today);
+  const billDue = card.billDueDate;
 
   return (
     <>
+      {sp.ok === "fatura" && (
+        <p className="pop-in mt-4 rounded-2xl bg-paid-soft px-4 py-3 text-sm font-medium text-paid-ink">
+          Fatura salva e lançada no Início.
+        </p>
+      )}
       <div
         className="rise mt-4"
         style={{ "--d": "30ms" } as React.CSSProperties}
@@ -102,8 +150,8 @@ async function CardDetail({
 
       <div className="mt-4 grid grid-cols-3 gap-2">
         <Tile
-          label={bill.fromPurchases ? "Fatura atual" : "Saldo no banco"}
-          value={bill.cents === null ? "—" : formatBRL(bill.cents)}
+          label="Fatura"
+          value={card.billCents === null ? "—" : formatBRL(card.billCents)}
         />
         <Tile
           label="Fecha"
@@ -112,99 +160,38 @@ async function CardDetail({
         />
         <Tile
           label="Vence"
-          value={cycle ? shortDate(cycle.dueOn) : "—"}
+          value={
+            billDue ? shortDate(billDue) : cycle ? shortDate(cycle.dueOn) : "—"
+          }
           plain
         />
       </div>
+      <p
+        className={`mt-2.5 px-1 text-xs ${due.due ? "font-medium text-soon-ink" : "text-muted"}`}
+      >
+        {card.billCents === null
+          ? "Fatura ainda não informada."
+          : due.due && due.closedOn
+            ? `O cartão fechou em ${shortDate(due.closedOn)}. Atualize a fatura.`
+            : `Fatura ${updatedLabel(card.dataAt, today)}.`}
+      </p>
 
-      <div className="mt-3 overflow-hidden rounded-[20px] border border-veil/[0.07] bg-veil/[0.04]">
-        {cycle && (
-          <Row label="Comprando hoje, paga em">
-            <span className="num text-sm font-semibold">
-              {shortDate(cycle.dueOn)}
-            </span>
-          </Row>
-        )}
-        {card.billCents !== null && (
-          <Row
-            label={
-              <>
-                Última fatura ·{" "}
-                <span className="money">{formatBRL(card.billCents)}</span>
-              </>
-            }
-          >
-            {paid ? (
-              <span className="rounded-full bg-paid-soft px-2 py-0.5 text-xs font-semibold text-paid-ink">
-                ✓ paga {shortDate(paid.paidOn)}
-              </span>
-            ) : card.billDueDate ? (
-              <span className="text-xs text-soft">
-                vencimento {shortDate(card.billDueDate)}
-              </span>
-            ) : null}
-          </Row>
-        )}
-        {cycle && ending > 0 && (
-          <Row label="Parcelamentos que terminam nesta fatura">
-            <span className="text-sm font-semibold">{ending}</span>
-          </Row>
-        )}
-        <div className="px-3.5 py-3">
-          <CloseDayForm accountId={card.id} closeDay={card.closeDay} />
-          {!card.closeDay && (
-            <p className="mt-2 text-xs text-muted">
-              O banco não manda essa data. Veja no app do banco e preencha uma
-              vez.
-            </p>
-          )}
-        </div>
+      <Link
+        href={`/cartoes/${card.id}/atualizar`}
+        className="press mt-4 flex w-full items-center justify-center rounded-xl bg-brand py-3.5 text-[15px] font-semibold text-on-brand"
+      >
+        Atualizar fatura
+      </Link>
+
+      <details className="mt-6 rounded-[22px] border border-veil/[0.07] bg-veil/[0.04] px-4 py-3">
+        <summary className="cursor-pointer text-[15px] font-semibold">
+          Editar cartão
+        </summary>
+        {form}
+      </details>
+      <div className="mt-4">
+        <RemoveButton id={card.id} label="cartão" />
       </div>
-
-      <section className="mt-6">
-        <h2 className="mb-2 px-1 text-[17px] font-semibold">
-          {cycle ? "Compras desta fatura" : "Compras dos últimos 30 dias"}
-        </h2>
-        {buys.length ? (
-          <>
-            <ul className="space-y-1">
-              {buys.map((t) => (
-                <TxRow key={t.id} tx={t} owner={null} showAccount={false} />
-              ))}
-            </ul>
-            <p className="mt-2.5 flex justify-between px-1 text-[13px] text-soft">
-              <span>Total</span>
-              <span className="money font-semibold text-ink">
-                {formatBRL(buysTotal)}
-              </span>
-            </p>
-          </>
-        ) : (
-          <p className="rounded-[20px] border border-veil/[0.07] bg-veil/[0.04] px-4 py-5 text-sm text-muted">
-            Nenhuma compra nesse período.
-          </p>
-        )}
-      </section>
-
-      {later.length > 0 && (
-        <section className="mt-6">
-          <h2 className="px-1 text-[17px] font-semibold">Próximas parcelas</h2>
-          <p className="mb-2 mt-0.5 px-1 text-xs text-muted">
-            Já lançadas pelo banco para as próximas faturas.
-          </p>
-          <ul className="space-y-1">
-            {later.map((t) => (
-              <TxRow key={t.id} tx={t} owner={null} showAccount={false} />
-            ))}
-          </ul>
-          <p className="mt-2.5 flex justify-between px-1 text-[13px] text-soft">
-            <span>Total já comprometido</span>
-            <span className="money font-semibold text-ink">
-              {formatBRL(laterTotal)}
-            </span>
-          </p>
-        </section>
-      )}
     </>
   );
 }
@@ -224,21 +211,6 @@ function Tile({
       <p className={`${plain ? "num" : "money"} mt-1 text-base font-semibold`}>
         {value}
       </p>
-    </div>
-  );
-}
-
-function Row({
-  label,
-  children,
-}: {
-  label: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3 border-b border-veil/[0.06] px-3.5 py-3">
-      <span className="text-[13px] text-soft">{label}</span>
-      {children}
     </div>
   );
 }

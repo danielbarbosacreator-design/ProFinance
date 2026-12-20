@@ -1,5 +1,5 @@
 // Cor oficial de cada banco (só a cor e o nome; sem logo nem arte do cartão, que são marcas registradas).
-// Nubank, Sicredi e Santander: a mesma cor que o Pluggy manda para os bancos conectados.
+// Nubank, Sicredi e Santander: as mesmas cores que os bancos usam nos próprios apps.
 
 import { normalize } from "../import/parse";
 import type { Bill } from "./calc";

@@ -1,6 +1,9 @@
 // Dinheiro sempre em centavos (inteiro). Nunca usar float para somar valores.
 
-const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const brl = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
 
 export function formatBRL(cents: number): string {
   return brl.format(cents / 100);
@@ -39,4 +42,9 @@ export function parseBRL(input: string): number | null {
   const cents = Number(int) * 100 + Number(dec.padEnd(2, "0"));
   if (!Number.isSafeInteger(cents) || cents <= 0) return null;
   return cents;
+}
+
+/** Centavos no formato de campo de digitar ("1300,00"); vazio quando não há valor. */
+export function centsToInput(c: number | null): string {
+  return c === null ? "" : (c / 100).toFixed(2).replace(".", ",");
 }

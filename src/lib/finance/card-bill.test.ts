@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { nextDue, readCardBill } from "./card-bill";
+
+const today = "2026-12-20";
+
+describe("readCardBill (textos fictícios no formato dos bancos)", () => {
+  it("print de app: fatura, vencimento por extenso e limite livre", () => {
+    const text =
+      "Fatura atual\nR$ 774,51\nFecha em 10 JAN\nVence em 17 JAN\nLimite disponível\nR$ 198,90";
+    expect(readCardBill(text, today)).toMatchObject({
+      amountCents: 77451,
+      dueDate: "2027-01-17",
+      freeCents: 19890,
+    });
+  });
+
+  it("PDF: total da fatura com ano e pagamento mínimo ao lado", () => {
+    const text =
+      "Pagamento mínimo: R$ 185,18\nTotal da fatura: R$ 1.234,56\nVencimento: 15/01/2027";
+    const r = readCardBill(text, today);
+    expect(r.amountCents).toBe(123456);
+    expect(r.dueDate).toBe("2027-01-15");
+    expect(r.candidates).not.toContain(18518);
+  });
+
+  it("rótulo numa linha e valor na outra, data sem ano", () => {
+    const r = readCardBill("Valor total\n982,38\nVencimento\n15/01", today);
+    expect(r).toMatchObject({ amountCents: 98238, dueDate: "2027-01-15" });
+  });
+
+  it("vencimento recém-passado continua no mesmo ano", () => {
+    expect(readCardBill("Vencimento 17/12", today).dueDate).toBe("2026-12-17");
+  });
+
+  it("sem rótulo claro: não chuta, oferece os valores para escolher", () => {
+    const r = readCardBill(
+      "Compras\nMercado 120,00\nPosto 80,50\nLimite 1.300,00",
+      today,
+    );
+    expect(r.amountCents).toBeNull();
+    expect(r.candidates).toEqual([12000, 8050]);
+  });
+});
+
+describe("nextDue", () => {
+  it("ainda neste mês ou no próximo, respeitando meses curtos", () => {
+    expect(nextDue(17, "2026-12-10")).toBe("2026-12-17");
+    expect(nextDue(17, "2026-12-20")).toBe("2027-01-17");
+    expect(nextDue(31, "2027-02-01")).toBe("2027-02-28");
+  });
+});

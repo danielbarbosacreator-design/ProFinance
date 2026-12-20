@@ -1,88 +1,170 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { requireUser } from "@/lib/data";
-import { isUuid, parseItemIds, syncErrorMessage } from "@/lib/finance/banks";
+import { getHousehold, requireUser } from "@/lib/data";
+import { bankColor } from "@/lib/finance/bank-colors";
+import { isUuid } from "@/lib/finance/banks";
+import { parseBRL } from "@/lib/money";
+import { firstName } from "./parts";
 
-export type ConnectState = { error?: string; ok?: boolean; at?: number; values?: { clientId: string; itemIds: string } };
+export type FormState = { error?: string; at?: number };
 
-type SyncResult = { ok: boolean; error?: string; accounts?: number };
-
-async function runSync(): Promise<SyncResult> {
-  const supabase = await createClient();
-  const { data, error } = await supabase.functions.invoke<SyncResult>("pluggy-sync", { method: "POST" });
-  if (error || !data) return { ok: false, error: "erro" };
-  return data;
+const fail = (error: string): FormState => ({ error, at: Date.now() });
+const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+function day(v: string): number | null {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 31 ? n : null;
+}
+/** Valor em reais digitado ("1.300", "198,90"); vazio vira null. */
+function money(v: string): number | null | "bad" {
+  if (!v) return null;
+  if (/^-?0+(?:[.,]0{1,2})?$/.test(v)) return 0;
+  const neg = v.startsWith("-");
+  const c = parseBRL(neg ? v.slice(1) : v);
+  if (c === null) return "bad";
+  return neg ? -c : c;
 }
 
-/**
- * Guarda as chaves do MeuPluggy de quem está logado (o Secret vai direto para o cofre
- * criptografado do banco) e já busca os dados.
- */
-export async function savePluggyLink(_prev: ConnectState, formData: FormData): Promise<ConnectState> {
-  await requireUser();
-  const clientId = String(formData.get("client_id") ?? "").trim();
-  const secret = String(formData.get("client_secret") ?? "").trim();
-  const rawItems = String(formData.get("item_ids") ?? "").slice(0, 2000);
-  const itemIds = parseItemIds(rawItems);
-  // Em caso de erro o formulário volta preenchido, menos o Secret (nunca é devolvido).
-  const fail = (error: string): ConnectState => ({ error, at: Date.now(), values: { clientId, itemIds: rawItems } });
+/** Cadastra ou edita um cartão de crédito ou uma conta. Tudo informado pela pessoa. */
+export async function saveAccount(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const user = await requireUser();
+  const household = await getHousehold(user.id);
+  if (!household) return fail("Crie seu espaço antes.");
 
-  if (!isUuid(clientId)) return fail("O Client ID tem o formato 00000000-0000-0000-0000-000000000000. Confira e cole de novo.");
-  if (/[•●*]/.test(secret)) return fail("Você colou o Secret escondido (só bolinhas). No MeuPluggy, toque para mostrar ou copiar o Secret de verdade e cole de novo.");
-  if (secret.length < 10) return fail("Cole o Client Secret completo.");
-  const again = formData.get("again") === "1"; // trocando chaves: sem IDs novos, mantém os atuais
-  if (!itemIds.length && !again) return fail("Cole pelo menos um ID de conexão (itemId).");
-  if (itemIds.length > 10) return fail("No máximo 10 conexões.");
+  const id = text(formData, "id");
+  if (id && !isUuid(id)) return fail("Cartão inválido.");
+  const kind = text(formData, "kind") === "bank" ? "bank" : "credit";
+  const institution = text(formData, "institution").slice(0, 40);
+  if (!institution) return fail("Escolha o banco.");
+  const ownerId = text(formData, "owner_id") || user.id;
+  if (!household.members.some((m) => m.userId === ownerId))
+    return fail("Escolha de quem é.");
+  const envRaw = text(formData, "environment_id");
+  const environmentId = envRaw && isUuid(envRaw) ? envRaw : null;
 
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("save_pluggy_link", {
-    p_client_id: clientId,
-    p_client_secret: secret,
-    p_item_ids: itemIds,
-  });
-  if (error) {
-    if (error.message.includes("no_household")) return fail("Crie seu espaço antes de conectar os bancos.");
-    return fail("Não foi possível guardar as chaves. Confira e tente de novo.");
+  const row: Record<string, unknown> = {
+    owner_id: ownerId,
+    institution,
+    name: institution,
+    environment_id: environmentId,
+    brand_color: bankColor(institution),
+  };
+
+  if (kind === "credit") {
+    const limit = money(text(formData, "limit"));
+    const free = money(text(formData, "free"));
+    const closeDay = day(text(formData, "close_day"));
+    const dueDay = day(text(formData, "due_day"));
+    if (limit === "bad" || limit === null || limit <= 0)
+      return fail("Informe o limite do cartão.");
+    if (free === "bad" || (free !== null && free < 0))
+      return fail("Confira o limite livre.");
+    if (free !== null && free > limit)
+      return fail("O limite livre não pode passar do limite total.");
+    if (!closeDay) return fail("Informe o dia em que a fatura fecha (1 a 31).");
+    if (!dueDay) return fail("Informe o dia em que a fatura vence (1 a 31).");
+    Object.assign(row, {
+      credit_limit_cents: limit,
+      close_day: closeDay,
+      due_day: dueDay,
+    });
+    if (free !== null || !id) row.available_limit_cents = free;
+  } else {
+    const balance = money(text(formData, "balance"));
+    if (balance === "bad" || balance === null)
+      return fail("Informe o saldo da conta.");
+    Object.assign(row, {
+      balance_cents: balance,
+      data_at: new Date().toISOString(),
+    });
   }
 
-  const res = await runSync();
-  refresh();
-  if (!res.ok) return fail(syncErrorMessage(res.error) ?? "Chaves guardadas, mas o banco não respondeu. Tente atualizar.");
-  return { ok: true, at: Date.now() };
-}
-
-export async function syncNow(): Promise<{ error?: string; note?: string }> {
-  await requireUser();
-  const res = await runSync();
-  refresh();
-  if (res.ok) return {};
-  if (res.error === "sem_ligacao") return { error: "Você ainda não conectou seus bancos." };
-  return { error: syncErrorMessage(res.error) ?? "Não foi possível atualizar." };
-}
-
-export async function disconnectBanks(): Promise<{ error?: string }> {
-  await requireUser();
   const supabase = await createClient();
-  const { error } = await supabase.rpc("remove_pluggy_link");
+  let savedId = id;
+  if (id) {
+    const { error } = await supabase
+      .from("bank_accounts")
+      .update({ ...row, updated_at: new Date().toISOString() })
+      .eq("id", id);
+    if (error) return fail("Não foi possível salvar. Tente de novo.");
+  } else {
+    const { data, error } = await supabase
+      .from("bank_accounts")
+      .insert({ ...row, household_id: household.id, kind })
+      .select("id")
+      .single();
+    if (error || !data) return fail("Não foi possível salvar. Tente de novo.");
+    savedId = data.id as string;
+  }
   refresh();
-  return error ? { error: "Não foi possível desconectar agora." } : {};
+  // Cartão novo já segue para informar a fatura (pode pular). Conta volta para a lista.
+  if (kind === "credit" && !id)
+    redirect(`/cartoes/${savedId}/atualizar?novo=1`);
+  redirect(kind === "credit" ? `/cartoes/${savedId}` : "/cartoes");
 }
 
-export type CloseDayState = { error?: string; ok?: boolean; at?: number };
-
-/** Dia em que o cartão fecha (o banco não manda pelo Open Finance). Vazio apaga. */
-export async function setCloseDay(_prev: CloseDayState, formData: FormData): Promise<CloseDayState> {
+export async function deleteAccount(id: string): Promise<{ error?: string }> {
   await requireUser();
-  const id = String(formData.get("account_id") ?? "");
-  const raw = String(formData.get("close_day") ?? "").trim();
-  const day = raw === "" ? null : Number(raw);
   if (!isUuid(id)) return { error: "Cartão inválido." };
-  if (day !== null && (!Number.isInteger(day) || day < 1 || day > 31)) return { error: "Digite um dia de 1 a 31." };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("set_card_close_day", { p_account: id, p_day: day });
-  if (error) return { error: "Não foi possível salvar. Tente de novo." };
+  const { error } = await supabase.from("bank_accounts").delete().eq("id", id);
+  if (error) return { error: "Não foi possível remover agora." };
   refresh();
-  return { ok: true, at: Date.now() };
+  redirect("/cartoes");
+}
+
+/** Fatura informada (digitada ou lida de print/PDF): grava no cartão e lança/atualiza a conta no Início. */
+export async function saveCardBill(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const user = await requireUser();
+  const household = await getHousehold(user.id);
+  if (!household) return fail("Crie seu espaço antes.");
+
+  const id = text(formData, "id");
+  if (!isUuid(id)) return fail("Cartão inválido.");
+  const amount = money(text(formData, "amount"));
+  if (amount === "bad" || amount === null || amount < 0)
+    return fail("Informe o valor da fatura.");
+  const due = text(formData, "due_date");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return fail("Informe o vencimento.");
+  const free = money(text(formData, "free"));
+  if (free === "bad" || (free !== null && free < 0))
+    return fail("Confira o limite livre.");
+
+  const supabase = await createClient();
+  const { data: card } = await supabase
+    .from("bank_accounts")
+    .select("institution, owner_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (!card) return fail("Cartão não encontrado.");
+  const owner = household.members.find((m) => m.userId === card.owner_id);
+  const description =
+    household.members.length > 1 && owner
+      ? `Fatura ${card.institution} · ${firstName(owner.name)}`
+      : `Fatura ${card.institution}`;
+
+  const { error } = await supabase.rpc("save_card_bill", {
+    p_card: id,
+    p_amount_cents: amount,
+    p_due: due,
+    p_free_cents: free,
+    p_description: description,
+  });
+  if (error) {
+    if (error.message.includes("invalid_due"))
+      return fail("Confira o vencimento.");
+    if (error.message.includes("invalid_amount"))
+      return fail("Confira o valor da fatura.");
+    return fail("Não foi possível salvar. Tente de novo.");
+  }
+  refresh();
+  redirect(`/cartoes/${id}?ok=fatura`);
 }
