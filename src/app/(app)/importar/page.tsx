@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Importar" };
 export default function ImportPage({ searchParams }: PageProps<"/importar">) {
   return (
     <PageTransition>
-      <div className="mx-auto max-w-xl">
+      <div className="show-money mx-auto max-w-xl">
         <Link href="/painel" transitionTypes={["nav-back"]} className="text-[15px] text-soft">
           ‹ Início
         </Link>

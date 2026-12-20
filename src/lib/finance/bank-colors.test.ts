@@ -9,11 +9,21 @@ describe("bankColor e billBank", () => {
     expect(bankColor("Banco Desconhecido")).toBeNull();
   });
   it("banco da fatura pelo campo ou pelo nome que já existe", () => {
-    expect(billBank({ description: "Qualquer", cardBank: "Sicredi" })).toBe("Sicredi");
-    expect(billBank({ description: "F01 Nubank", cardBank: null })).toBe("Nubank");
-    expect(billBank({ description: "F06 Itaú Amor", cardBank: null })).toBe("Itaú Amor");
-    expect(bankColor(billBank({ description: "F06 Itaú Amor", cardBank: null }))).toBe("#ec7000");
-    expect(billBank({ description: "Nubank | Daniel", cardBank: null })).toBe("Nubank | Daniel");
+    expect(billBank({ description: "Qualquer", cardBank: "Sicredi" })).toBe(
+      "Sicredi",
+    );
+    expect(billBank({ description: "F01 Nubank", cardBank: null })).toBe(
+      "Nubank",
+    );
+    expect(billBank({ description: "F06 Itaú Amor", cardBank: null })).toBe(
+      "Itaú Amor",
+    );
+    expect(
+      bankColor(billBank({ description: "F06 Itaú Amor", cardBank: null })),
+    ).toBe("#ec7000");
+    expect(billBank({ description: "Nubank | Daniel", cardBank: null })).toBe(
+      "Nubank | Daniel",
+    );
     expect(billBank({ description: "Aluguel", cardBank: null })).toBeNull();
   });
 });

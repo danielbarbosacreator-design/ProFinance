@@ -95,6 +95,26 @@ body {
   letter-spacing: -0.02em;
 }
 
+/* Número que não é dinheiro (datas, %): mesma tipografia, nunca escondido */
+.num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Olho: esconde os valores neste aparelho. Campos de digitar e telas de conferir continuam visíveis. */
+html[data-hide-values] .money:not(input) {
+  filter: blur(0.42em);
+  user-select: none;
+}
+html[data-hide-values] .show-money .money {
+  filter: none;
+  user-select: auto;
+}
+.eye-on { display: block; }
+.eye-off { display: none; }
+html[data-hide-values] .eye-on { display: none; }
+html[data-hide-values] .eye-off { display: block; }
+
 /* Cartão de destaque: vidro fosco cinza, como cartão black */
 .hero-card {
   background:

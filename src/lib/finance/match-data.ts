@@ -2,10 +2,18 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { getBankAccounts, getBankTxs } from "./bank-data";
 import { addDays } from "./banks";
-import { matchPayments, type MatchBill, type MatchTx, type Suggestion } from "./matches";
+import {
+  matchPayments,
+  type MatchBill,
+  type MatchTx,
+  type Suggestion,
+} from "./matches";
 
 /** Sugestões "pagamento visto no banco" para as contas em aberto do mês atual e do anterior. */
-export async function getPaymentSuggestions(today: string, memberNames: string[]): Promise<Suggestion[]> {
+export async function getPaymentSuggestions(
+  today: string,
+  memberNames: string[],
+): Promise<Suggestion[]> {
   const accounts = await getBankAccounts();
   if (!accounts.length) return [];
   const [y, m] = today.split("-").map(Number);
@@ -16,12 +24,17 @@ export async function getPaymentSuggestions(today: string, memberNames: string[]
   const [billsRes, txs, usedRes, dismissedRes] = await Promise.all([
     supabase
       .from("bills")
-      .select("id, direction, description, amount_cents, due_date, reference_month")
+      .select(
+        "id, direction, description, amount_cents, due_date, reference_month",
+      )
       .eq("status", "open")
       .gte("reference_month", prevMonth)
       .lte("reference_month", thisMonth),
     getBankTxs({ since: addDays(today, -62) }),
-    supabase.from("bill_payments").select("bank_tx_id").not("bank_tx_id", "is", null),
+    supabase
+      .from("bill_payments")
+      .select("bank_tx_id")
+      .not("bank_tx_id", "is", null),
     supabase.from("bank_match_dismissals").select("bill_id, bank_tx_id"),
   ]);
 
@@ -43,7 +56,9 @@ export async function getPaymentSuggestions(today: string, memberNames: string[]
     bills,
     txs: mtxs,
     usedTxIds: new Set((usedRes.data ?? []).map((r) => String(r.bank_tx_id))),
-    dismissed: new Set((dismissedRes.data ?? []).map((r) => `${r.bill_id}|${r.bank_tx_id}`)),
+    dismissed: new Set(
+      (dismissedRes.data ?? []).map((r) => `${r.bill_id}|${r.bank_tx_id}`),
+    ),
     memberNames,
   });
 }

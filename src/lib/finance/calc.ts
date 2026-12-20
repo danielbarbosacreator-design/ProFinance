@@ -4,7 +4,8 @@
 export type BillStatus = "open" | "paid" | "renegotiating" | "canceled";
 export type Direction = "payable" | "receivable";
 export type EnvironmentKind = "personal" | "business" | "other";
-export type EntryType = "revenue" | "ad_spend" | "platform_fee" | "operating_cost" | "withdrawal";
+export type EntryType =
+  "revenue" | "ad_spend" | "platform_fee" | "operating_cost" | "withdrawal";
 
 export type Bill = {
   id: string;
@@ -27,12 +28,22 @@ export type Bill = {
 };
 
 /** Fatura de cartão: marcada como fatura, ou no padrão antigo dos nomes ("F01 Nubank", "Fatura Itaú"). */
-export function isCardBill(b: Pick<Bill, "direction" | "description" | "cardBank">): boolean {
+export function isCardBill(
+  b: Pick<Bill, "direction" | "description" | "cardBank">,
+): boolean {
   if (b.direction !== "payable") return false;
-  return Boolean(b.cardBank) || /^(f\d{1,2}|fatura)\b/i.test(b.description.trim());
+  return (
+    Boolean(b.cardBank) || /^(f\d{1,2}|fatura)\b/i.test(b.description.trim())
+  );
 }
 
-export type Payment = { billId: string; environmentId: string; direction: Direction; amountCents: number; paidOn: string };
+export type Payment = {
+  billId: string;
+  environmentId: string;
+  direction: Direction;
+  amountCents: number;
+  paidOn: string;
+};
 
 export type BusinessEntry = {
   id: string;
@@ -67,7 +78,8 @@ export type ProfitGoal = {
 // Datas
 // ---------------------------------------------------------------------------
 const DAY = 86_400_000;
-const toUTC = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+const toUTC = (iso: string) =>
+  Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
 const fromUTC = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 export function addDays(iso: string, days: number): string {
@@ -118,7 +130,11 @@ export type BillSummary = {
   overdueUnknownCount: number;
 };
 
-export function summarizeBills(bills: Bill[], direction: Direction, today: string): BillSummary {
+export function summarizeBills(
+  bills: Bill[],
+  direction: Direction,
+  today: string,
+): BillSummary {
   const s: BillSummary = {
     count: 0,
     paidCount: 0,
@@ -179,17 +195,30 @@ export function summarizeBusiness(entries: BusinessEntry[]): BusinessSummary {
       if (e.isRecurring) s.recurringRevenueCents += e.amountCents;
     } else if (e.type === "ad_spend") s.adSpendCents += e.amountCents;
     else if (e.type === "platform_fee") s.platformFeesCents += e.amountCents;
-    else if (e.type === "operating_cost") s.operatingCostsCents += e.amountCents;
+    else if (e.type === "operating_cost")
+      s.operatingCostsCents += e.amountCents;
     else if (e.type === "withdrawal") s.withdrawalsCents += e.amountCents;
   }
-  s.netProfitCents = s.revenueCents - s.adSpendCents - s.platformFeesCents - s.operatingCostsCents;
+  s.netProfitCents =
+    s.revenueCents -
+    s.adSpendCents -
+    s.platformFeesCents -
+    s.operatingCostsCents;
   return s;
 }
 
-export function netProfitByDay(entries: BusinessEntry[], from: string, to: string): { date: string; netCents: number }[] {
+export function netProfitByDay(
+  entries: BusinessEntry[],
+  from: string,
+  to: string,
+): { date: string; netCents: number }[] {
   const days: { date: string; netCents: number }[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) {
-    days.push({ date: d, netCents: summarizeBusiness(entries.filter((e) => e.entryDate === d)).netProfitCents });
+    days.push({
+      date: d,
+      netCents: summarizeBusiness(entries.filter((e) => e.entryDate === d))
+        .netProfitCents,
+    });
   }
   return days;
 }
@@ -209,7 +238,8 @@ export function environmentBalance(
   entries: BusinessEntry[],
   personalEnvId: string | null,
 ): number | null {
-  if (env.openingBalanceCents === null || env.openingBalanceOn === null) return null;
+  if (env.openingBalanceCents === null || env.openingBalanceOn === null)
+    return null;
   const since = env.openingBalanceOn;
   let balance = env.openingBalanceCents;
   for (const p of payments) {
@@ -231,14 +261,23 @@ export function environmentBalance(
 // Metas e projeção
 // ---------------------------------------------------------------------------
 export type GoalProgress = {
-  days: { date: string; netCents: number; hitMin: boolean; hitIdeal: boolean }[];
+  days: {
+    date: string;
+    netCents: number;
+    hitMin: boolean;
+    hitIdeal: boolean;
+  }[];
   totalNetCents: number;
   daysElapsed: number;
   daysLeft: number; // contando hoje
   daysHitMin: number;
 };
 
-export function goalProgress(goal: ProfitGoal, entries: BusinessEntry[], today: string): GoalProgress {
+export function goalProgress(
+  goal: ProfitGoal,
+  entries: BusinessEntry[],
+  today: string,
+): GoalProgress {
   const lastElapsed = today < goal.endsOn ? today : goal.endsOn;
   const days =
     today < goal.startsOn
@@ -270,7 +309,12 @@ export type PayoffScenario = {
  * Quanto é preciso por dia para quitar `needCents` entre `start` e `end` (inclusive),
  * e como ficam metas diárias fixas (ex.: 300, 500, 560, 1000).
  */
-export function payoffPlan(needCents: number, start: string, end: string, dailyTargets: number[]) {
+export function payoffPlan(
+  needCents: number,
+  start: string,
+  end: string,
+  dailyTargets: number[],
+) {
   const daysLeft = daysInclusive(start, end);
   const need = Math.max(needCents, 0);
   const requiredDailyCents = daysLeft === 0 ? need : Math.ceil(need / daysLeft);
@@ -282,17 +326,40 @@ export function payoffPlan(needCents: number, start: string, end: string, dailyT
       projectedCents: projected,
       coversDebt: projected >= need,
       differenceCents: projected - need,
-      payoffDate: need === 0 ? start : daysToPay <= daysLeft ? addDays(start, daysToPay - 1) : null,
+      payoffDate:
+        need === 0
+          ? start
+          : daysToPay <= daysLeft
+            ? addDays(start, daysToPay - 1)
+            : null,
     };
   });
   return { daysLeft, needCents: need, requiredDailyCents, scenarios };
 }
 
 /** Parcelas futuras estimadas de contas parceladas (mesmo valor e dia, meses seguintes). Não grava nada. */
-export function futureInstallments(bills: Bill[]): { description: string; dueMonth: string; amountCents: number; label: string }[] {
-  const out: { description: string; dueMonth: string; amountCents: number; label: string }[] = [];
+export function futureInstallments(
+  bills: Bill[],
+): {
+  description: string;
+  dueMonth: string;
+  amountCents: number;
+  label: string;
+}[] {
+  const out: {
+    description: string;
+    dueMonth: string;
+    amountCents: number;
+    label: string;
+  }[] = [];
   for (const b of bills) {
-    if (b.direction !== "payable" || !b.installmentNumber || !b.installmentTotal || b.amountCents === null) continue;
+    if (
+      b.direction !== "payable" ||
+      !b.installmentNumber ||
+      !b.installmentTotal ||
+      b.amountCents === null
+    )
+      continue;
     for (let n = b.installmentNumber + 1; n <= b.installmentTotal; n++) {
       const offset = n - b.installmentNumber;
       const [y, m] = b.referenceMonth.split("-").map(Number);

@@ -43,14 +43,17 @@ export function parseItemIds(text: string): string[] {
 }
 
 export function isUuid(text: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text.trim());
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    text.trim(),
+  );
 }
 
 /** Uso do limite de um cartão. Sem limite informado pelo banco, fica "unknown" (não inventa). */
 export function cardView(acc: BankAccount): CardView {
   const limit = acc.creditLimitCents;
   const free = acc.availableLimitCents;
-  if (limit === null || free === null || limit <= 0) return { ...acc, usedCents: null, usedPct: null, level: "unknown" };
+  if (limit === null || free === null || limit <= 0)
+    return { ...acc, usedCents: null, usedPct: null, level: "unknown" };
   const used = Math.max(limit - free, 0);
   const pct = Math.min(Math.round((used / limit) * 100), 100);
   const level = free <= 0 ? "full" : pct >= 80 ? "near" : "ok";
@@ -61,38 +64,67 @@ export function cardView(acc: BankAccount): CardView {
 export function bankSummary(accounts: BankAccount[]) {
   const banks = accounts.filter((a) => a.kind === "bank");
   const cards = accounts.filter((a) => a.kind === "credit").map(cardView);
-  const sum = (xs: (number | null)[]) => xs.reduce<number>((t, v) => t + (v ?? 0), 0);
+  const sum = (xs: (number | null)[]) =>
+    xs.reduce<number>((t, v) => t + (v ?? 0), 0);
   return {
     banks,
     cards,
     cashCents: sum(banks.map((b) => b.balanceCents)),
-    freeLimitCents: sum(cards.map((c) => (c.availableLimitCents === null ? null : Math.max(c.availableLimitCents, 0)))),
+    freeLimitCents: sum(
+      cards.map((c) =>
+        c.availableLimitCents === null
+          ? null
+          : Math.max(c.availableLimitCents, 0),
+      ),
+    ),
     hasCash: banks.some((b) => b.balanceCents !== null),
     hasLimit: cards.some((c) => c.availableLimitCents !== null),
   };
 }
 
 /** Compras nos cartões dentro do mês (só saídas; pagamento de fatura e estorno não contam). */
-export function cardPurchasesInMonth(txs: BankTx[], cardIds: Set<string>, month: string) {
+export function cardPurchasesInMonth(
+  txs: BankTx[],
+  cardIds: Set<string>,
+  month: string,
+) {
   const ym = month.slice(0, 7);
-  const list = txs.filter((t) => t.direction === "out" && cardIds.has(t.accountId) && t.occurredOn.slice(0, 7) === ym);
-  return { count: list.length, cents: list.reduce((t, x) => t + x.amountCents, 0) };
+  const list = txs.filter(
+    (t) =>
+      t.direction === "out" &&
+      cardIds.has(t.accountId) &&
+      t.occurredOn.slice(0, 7) === ym,
+  );
+  return {
+    count: list.length,
+    cents: list.reduce((t, x) => t + x.amountCents, 0),
+  };
 }
 
 /** Mensagem amigável para o último erro de sincronização. */
-export function syncErrorMessage(code: string | null | undefined): string | null {
+export function syncErrorMessage(
+  code: string | null | undefined,
+): string | null {
   if (!code) return null;
-  if (code === "credenciais_invalidas") return "O Pluggy recusou o Client ID ou o Secret. Gere um novo no MeuPluggy e cole de novo.";
-  if (code === "sem_conexoes") return "Nenhuma conexão encontrada. Cole os IDs das conexões (itemId) que aparecem no MeuPluggy.";
-  if (code === "segredo_ausente") return "A chave não foi encontrada. Conecte de novo.";
-  if (/ 404$/.test(code)) return "Uma das conexões não existe mais no MeuPluggy. Confira os IDs.";
-  if (/ 40[13]$/.test(code)) return "O MeuPluggy não liberou uma das conexões. Confira se ela está marcada no Acesso via API.";
+  if (code === "credenciais_invalidas")
+    return "O Pluggy recusou o Client ID ou o Secret. Gere um novo no MeuPluggy e cole de novo.";
+  if (code === "sem_conexoes")
+    return "Nenhuma conexão encontrada. Cole os IDs das conexões (itemId) que aparecem no MeuPluggy.";
+  if (code === "segredo_ausente")
+    return "A chave não foi encontrada. Conecte de novo.";
+  if (/ 404$/.test(code))
+    return "Uma das conexões não existe mais no MeuPluggy. Confira os IDs.";
+  if (/ 40[13]$/.test(code))
+    return "O MeuPluggy não liberou uma das conexões. Confira se ela está marcada no Acesso via API.";
   return "O banco não respondeu agora. Tente atualizar daqui a pouco.";
 }
 
 /** Momento mais antigo em que um banco mandou os dados (o que a tela pode garantir). */
 export function oldestDataAt(accounts: BankAccount[]): string | null {
-  const ts = accounts.map((a) => a.dataAt).filter((d): d is string => !!d).sort();
+  const ts = accounts
+    .map((a) => a.dataAt)
+    .filter((d): d is string => !!d)
+    .sort();
   return ts[0] ?? null;
 }
 
@@ -101,8 +133,14 @@ export function oldestDataAt(accounts: BankAccount[]): string | null {
 /** Data no mês (m pode passar de 0–11) com o dia limitado ao último dia do mês. */
 function dateWithDay(y: number, m: number, day: number): string {
   const first = new Date(Date.UTC(y, m, 1));
-  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(day, last))).toISOString().slice(0, 10);
+  const last = new Date(
+    Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  return new Date(
+    Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(day, last)),
+  )
+    .toISOString()
+    .slice(0, 10);
 }
 
 export function addDays(iso: string, n: number): string {
@@ -116,7 +154,11 @@ export type Cycle = { openedOn: string; closesOn: string; dueOn: string };
  * Fatura em que cai uma compra feita hoje. Compra no dia do fechamento já vai para a próxima.
  * openedOn é o fechamento anterior (início da fatura atual).
  */
-export function purchaseCycle(today: string, closeDay: number, dueDay: number): Cycle {
+export function purchaseCycle(
+  today: string,
+  closeDay: number,
+  dueDay: number,
+): Cycle {
   const [y, m] = today.split("-").map(Number);
   const thisClose = dateWithDay(y, m - 1, closeDay);
   const before = today < thisClose;
@@ -129,34 +171,61 @@ export function purchaseCycle(today: string, closeDay: number, dueDay: number): 
 }
 
 /** Ciclo do cartão: precisa do dia de fechamento (a pessoa informa) e do dia de vencimento (vem da última fatura). */
-export function cardCycle(card: Pick<BankAccount, "closeDay" | "billDueDate">, today: string): Cycle | null {
+export function cardCycle(
+  card: Pick<BankAccount, "closeDay" | "billDueDate">,
+  today: string,
+): Cycle | null {
   if (!card.closeDay || !card.billDueDate) return null;
-  return purchaseCycle(today, card.closeDay, Number(card.billDueDate.slice(8, 10)));
+  return purchaseCycle(
+    today,
+    card.closeDay,
+    Number(card.billDueDate.slice(8, 10)),
+  );
 }
 
 /**
- * Fatura atual: com o dia de fechamento, é a soma das compras desde o último fechamento
+ * Fatura atual: com o dia de fechamento, é a soma das compras desde o último fechamento até o próximo
+ * (parcelas futuras que o banco já manda com data adiante ficam de fora).
  * (calculada dos registros). Sem ele, fica o saldo que o banco informa para o cartão.
  */
-export function currentBill(card: BankAccount, txs: BankTx[], cycle: Cycle | null): { cents: number | null; fromPurchases: boolean } {
+export function currentBill(
+  card: BankAccount,
+  txs: BankTx[],
+  cycle: Cycle | null,
+): { cents: number | null; fromPurchases: boolean } {
   if (!cycle) return { cents: card.balanceCents, fromPurchases: false };
   const cents = txs
-    .filter((t) => t.accountId === card.id && t.direction === "out" && t.occurredOn >= cycle.openedOn)
+    .filter(
+      (t) =>
+        t.accountId === card.id &&
+        t.direction === "out" &&
+        t.occurredOn >= cycle.openedOn &&
+        t.occurredOn < cycle.closesOn,
+    )
     .reduce((s, t) => s + t.amountCents, 0);
   return { cents, fromPurchases: true };
 }
 
 /** "Pra comprar hoje": o cartão com limite livre que empurra o pagamento para mais longe. */
-export function bestCardToday<T extends BankAccount>(cards: T[], today: string): { card: T; cycle: Cycle } | null {
+export function bestCardToday<T extends BankAccount>(
+  cards: T[],
+  today: string,
+): { card: T; cycle: Cycle } | null {
   let best: { card: T; cycle: Cycle } | null = null;
   for (const card of cards) {
-    if (card.kind !== "credit" || !card.availableLimitCents || card.availableLimitCents <= 0) continue;
+    if (
+      card.kind !== "credit" ||
+      !card.availableLimitCents ||
+      card.availableLimitCents <= 0
+    )
+      continue;
     const cycle = cardCycle(card, today);
     if (!cycle) continue;
     if (
       !best ||
       cycle.dueOn > best.cycle.dueOn ||
-      (cycle.dueOn === best.cycle.dueOn && card.availableLimitCents > (best.card.availableLimitCents ?? 0))
+      (cycle.dueOn === best.cycle.dueOn &&
+        card.availableLimitCents > (best.card.availableLimitCents ?? 0))
     )
       best = { card, cycle };
   }
@@ -167,12 +236,22 @@ export function bestCardToday<T extends BankAccount>(cards: T[], today: string):
  * Pagamento da última fatura, visto nas entradas do próprio cartão perto do vencimento
  * (de 10 dias antes até 30 depois). Só afirma "paga" quando a soma cobre o total.
  */
-export function billPayment(card: BankAccount, txs: BankTx[]): { paidOn: string } | null {
-  if (card.billCents === null || card.billCents <= 0 || !card.billDueDate) return null;
+export function billPayment(
+  card: BankAccount,
+  txs: BankTx[],
+): { paidOn: string } | null {
+  if (card.billCents === null || card.billCents <= 0 || !card.billDueDate)
+    return null;
   const from = addDays(card.billDueDate, -10);
   const to = addDays(card.billDueDate, 30);
   const ins = txs
-    .filter((t) => t.accountId === card.id && t.direction === "in" && t.occurredOn >= from && t.occurredOn <= to)
+    .filter(
+      (t) =>
+        t.accountId === card.id &&
+        t.direction === "in" &&
+        t.occurredOn >= from &&
+        t.occurredOn <= to,
+    )
     .sort((a, b) => a.occurredOn.localeCompare(b.occurredOn));
   let sum = 0;
   for (const t of ins) {
@@ -183,7 +262,9 @@ export function billPayment(card: BankAccount, txs: BankTx[]): { paidOn: string 
 }
 
 /** Parcela no fim da descrição ("Loja 2/3"). */
-export function installment(description: string): { n: number; of: number } | null {
+export function installment(
+  description: string,
+): { n: number; of: number } | null {
   const m = description.trim().match(/\s(\d{1,2})\/(\d{1,2})$/);
   if (!m) return null;
   const n = Number(m[1]);
@@ -194,15 +275,25 @@ export function installment(description: string): { n: number; of: number } | nu
 
 /** Descrição sem o "2/3" do fim (a parcela vira etiqueta). */
 export function withoutInstallment(description: string): string {
-  return installment(description) ? description.trim().replace(/\s\d{1,2}\/\d{1,2}$/, "") : description;
+  return installment(description)
+    ? description.trim().replace(/\s\d{1,2}\/\d{1,2}$/, "")
+    : description;
 }
 
 // ---------- cor do cartão ----------
 
 function rgb(hex: string): [number, number, number] {
-  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [
+    number,
+    number,
+    number,
+  ];
 }
-function mix([r, g, b]: [number, number, number], [r2, g2, b2]: [number, number, number], t: number): string {
+function mix(
+  [r, g, b]: [number, number, number],
+  [r2, g2, b2]: [number, number, number],
+  t: number,
+): string {
   const c = (a: number, z: number) => Math.round(a + (z - a) * t);
   return `rgb(${c(r, r2)} ${c(g, g2)} ${c(b, b2)})`;
 }
@@ -210,7 +301,13 @@ function mix([r, g, b]: [number, number, number], [r2, g2, b2]: [number, number,
 /** Cores do cartão a partir da cor do banco (enviada pelo Pluggy). Sem cor: grafite. */
 export function cardTheme(hex: string | null) {
   if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) {
-    return { background: "linear-gradient(150deg, #34343a 0%, #1e1e22 60%, #121214 100%)", shadow: "rgb(0 0 0 / 0.35)", ink: "#ffffff", dot: "#8e8e93" };
+    return {
+      background:
+        "linear-gradient(150deg, #34343a 0%, #1e1e22 60%, #121214 100%)",
+      shadow: "rgb(0 0 0 / 0.35)",
+      ink: "#ffffff",
+      dot: "#8e8e93",
+    };
   }
   const c = rgb(hex.toLowerCase());
   const lum = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;

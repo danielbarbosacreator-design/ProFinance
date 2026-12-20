@@ -3,7 +3,13 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getHousehold, requireUser, type Household } from "@/lib/data";
 import { monthRange, todayISO } from "@/lib/dates";
-import type { Bill, BusinessEntry, Environment, Payment, ProfitGoal } from "./calc";
+import type {
+  Bill,
+  BusinessEntry,
+  Environment,
+  Payment,
+  ProfitGoal,
+} from "./calc";
 
 export type FinanceContext = {
   user: { id: string; email: string };
@@ -18,7 +24,9 @@ type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /** Usuário, casal, ambientes e filtros (?amb=, ?mes=AAAA-MM). Gera as recorrências do mês. */
-export async function loadContext(searchParams: Promise<SP>): Promise<FinanceContext> {
+export async function loadContext(
+  searchParams: Promise<SP>,
+): Promise<FinanceContext> {
   const sp = await searchParams;
   const user = await requireUser();
   const household = await getHousehold(user.id);
@@ -26,10 +34,14 @@ export async function loadContext(searchParams: Promise<SP>): Promise<FinanceCon
 
   const today = todayISO();
   const mes = one(sp.mes);
-  const month = mes && /^\d{4}-\d{2}$/.test(mes) ? `${mes}-01` : `${today.slice(0, 7)}-01`;
+  const month =
+    mes && /^\d{4}-\d{2}$/.test(mes) ? `${mes}-01` : `${today.slice(0, 7)}-01`;
 
   const supabase = await createClient();
-  const [, environments] = await Promise.all([supabase.rpc("generate_recurring_bills", { p_month: month }), getEnvironments()]);
+  const [, environments] = await Promise.all([
+    supabase.rpc("generate_recurring_bills", { p_month: month }),
+    getEnvironments(),
+  ]);
   const amb = one(sp.amb);
   const envId = amb && environments.some((e) => e.id === amb) ? amb : null;
 
@@ -48,7 +60,8 @@ export async function getEnvironments(): Promise<Environment[]> {
     id: e.id,
     name: e.name,
     kind: e.kind,
-    openingBalanceCents: e.opening_balance_cents === null ? null : Number(e.opening_balance_cents),
+    openingBalanceCents:
+      e.opening_balance_cents === null ? null : Number(e.opening_balance_cents),
     openingBalanceOn: e.opening_balance_on,
   }));
 }
@@ -91,25 +104,55 @@ function mapBill(b: BillRow): Bill {
     installmentNumber: b.installment_number,
     installmentTotal: b.installment_total,
     notes: b.notes,
-    paidCents: (b.bill_payments ?? []).reduce((s, p) => s + Number(p.amount_cents), 0),
+    paidCents: (b.bill_payments ?? []).reduce(
+      (s, p) => s + Number(p.amount_cents),
+      0,
+    ),
     recurringRuleId: b.recurring_rule_id,
     cardBank: b.card_bank,
     cardOwner: b.card_owner,
   };
 }
 
-const COMMON_BANKS = ["Nubank", "Itaú", "Bradesco", "Santander", "Sicredi", "Sicoob", "Inter", "C6", "Caixa", "Banco do Brasil", "Mercado Pago", "PicPay"];
+const COMMON_BANKS = [
+  "Nubank",
+  "Itaú",
+  "Bradesco",
+  "Santander",
+  "Sicredi",
+  "Sicoob",
+  "Inter",
+  "C6",
+  "Caixa",
+  "Banco do Brasil",
+  "Mercado Pago",
+  "PicPay",
+];
 
 /** Bancos para escolher na fatura: os que já foram usados primeiro (inclui nomes antigos tipo "F01 Nubank"). */
-export async function getCardBanks(): Promise<{ used: string[]; common: string[] }> {
+export async function getCardBanks(): Promise<{
+  used: string[];
+  common: string[];
+}> {
   const supabase = await createClient();
   const [{ data: marked }, { data: named }] = await Promise.all([
-    supabase.from("bills").select("card_bank").not("card_bank", "is", null).limit(500),
-    supabase.from("bills").select("description").eq("direction", "payable").ilike("description", "f%").limit(500),
+    supabase
+      .from("bills")
+      .select("card_bank")
+      .not("card_bank", "is", null)
+      .limit(500),
+    supabase
+      .from("bills")
+      .select("description")
+      .eq("direction", "payable")
+      .ilike("description", "f%")
+      .limit(500),
   ]);
   const count = new Map<string, number>();
   const add = (name: string) => {
-    const known = COMMON_BANKS.find((b) => b.toLowerCase() === name.toLowerCase());
+    const known = COMMON_BANKS.find(
+      (b) => b.toLowerCase() === name.toLowerCase(),
+    );
     const n = known ?? name;
     count.set(n, (count.get(n) ?? 0) + 1);
   };
@@ -118,16 +161,27 @@ export async function getCardBanks(): Promise<{ used: string[]; common: string[]
     const m = r.description.trim().match(/^f\d{1,2}\s+(\S+)/i);
     if (m) add(m[1]);
   }
-  const used = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n).slice(0, 8);
+  const used = [...count.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([n]) => n)
+    .slice(0, 8);
   return { used, common: COMMON_BANKS.filter((b) => !used.includes(b)) };
 }
 
 /** Contas do mês de competência (inclui as sem data daquele mês). */
-export async function getBillsForMonth(month: string, envId: string | null): Promise<Bill[]> {
+export async function getBillsForMonth(
+  month: string,
+  envId: string | null,
+): Promise<Bill[]> {
   const supabase = await createClient();
-  let q = supabase.from("bills").select(BILL_COLUMNS).eq("reference_month", month);
+  let q = supabase
+    .from("bills")
+    .select(BILL_COLUMNS)
+    .eq("reference_month", month);
   if (envId) q = q.eq("environment_id", envId);
-  const { data, error } = await q.order("due_date", { ascending: true, nullsFirst: false }).order("description");
+  const { data, error } = await q
+    .order("due_date", { ascending: true, nullsFirst: false })
+    .order("description");
   if (error) throw new Error(error.message);
   return ((data ?? []) as unknown as BillRow[]).map(mapBill);
 }
@@ -135,16 +189,26 @@ export async function getBillsForMonth(month: string, envId: string | null): Pro
 /** Contas em aberto de qualquer mês (para projeção e vencidas). */
 export async function getOpenBills(envId: string | null): Promise<Bill[]> {
   const supabase = await createClient();
-  let q = supabase.from("bills").select(BILL_COLUMNS).in("status", ["open", "renegotiating"]);
+  let q = supabase
+    .from("bills")
+    .select(BILL_COLUMNS)
+    .in("status", ["open", "renegotiating"]);
   if (envId) q = q.eq("environment_id", envId);
-  const { data, error } = await q.order("due_date", { ascending: true, nullsFirst: false });
+  const { data, error } = await q.order("due_date", {
+    ascending: true,
+    nullsFirst: false,
+  });
   if (error) throw new Error(error.message);
   return ((data ?? []) as unknown as BillRow[]).map(mapBill);
 }
 
 export async function getBill(id: string): Promise<Bill | null> {
   const supabase = await createClient();
-  const { data } = await supabase.from("bills").select(BILL_COLUMNS).eq("id", id).maybeSingle();
+  const { data } = await supabase
+    .from("bills")
+    .select(BILL_COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
   return data ? mapBill(data as unknown as BillRow) : null;
 }
 
@@ -155,7 +219,10 @@ export async function getPayments(): Promise<Payment[]> {
     .select("bill_id, amount_cents, paid_on, bills(environment_id, direction)");
   if (error) throw new Error(error.message);
   return (data ?? []).map((p) => {
-    const b = p.bills as unknown as { environment_id: string; direction: Payment["direction"] };
+    const b = p.bills as unknown as {
+      environment_id: string;
+      direction: Payment["direction"];
+    };
     return {
       billId: p.bill_id,
       environmentId: b.environment_id,
@@ -166,15 +233,23 @@ export async function getPayments(): Promise<Payment[]> {
   });
 }
 
-export async function getBusinessEntries(from: string, to: string, envId?: string | null): Promise<BusinessEntry[]> {
+export async function getBusinessEntries(
+  from: string,
+  to: string,
+  envId?: string | null,
+): Promise<BusinessEntry[]> {
   const supabase = await createClient();
   let q = supabase
     .from("business_entries")
-    .select("id, environment_id, entry_date, type, source, is_recurring, amount_cents, notes")
+    .select(
+      "id, environment_id, entry_date, type, source, is_recurring, amount_cents, notes",
+    )
     .gte("entry_date", from)
     .lte("entry_date", to);
   if (envId) q = q.eq("environment_id", envId);
-  const { data, error } = await q.order("entry_date", { ascending: false }).order("created_at", { ascending: false });
+  const { data, error } = await q
+    .order("entry_date", { ascending: false })
+    .order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
   return (data ?? []).map((e) => ({
     id: e.id,
@@ -188,7 +263,9 @@ export async function getBusinessEntries(from: string, to: string, envId?: strin
   }));
 }
 
-export async function getAllBusinessEntriesSince(since: string): Promise<BusinessEntry[]> {
+export async function getAllBusinessEntriesSince(
+  since: string,
+): Promise<BusinessEntry[]> {
   return getBusinessEntries(since, "9999-12-31");
 }
 
@@ -196,7 +273,9 @@ export async function getGoals(): Promise<ProfitGoal[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("profit_goals")
-    .select("id, environment_id, starts_on, ends_on, daily_min_cents, daily_ideal_cents, objective")
+    .select(
+      "id, environment_id, starts_on, ends_on, daily_min_cents, daily_ideal_cents, objective",
+    )
     .order("starts_on", { ascending: false });
   return (data ?? []).map((g) => ({
     id: g.id,
@@ -210,17 +289,26 @@ export async function getGoals(): Promise<ProfitGoal[]> {
 }
 
 /** Meta ativa hoje, ou a próxima. */
-export function currentGoal(goals: ProfitGoal[], today: string): ProfitGoal | null {
+export function currentGoal(
+  goals: ProfitGoal[],
+  today: string,
+): ProfitGoal | null {
   return (
     goals.find((g) => g.startsOn <= today && g.endsOn >= today) ??
-    goals.filter((g) => g.startsOn > today).sort((a, b) => a.startsOn.localeCompare(b.startsOn))[0] ??
+    goals
+      .filter((g) => g.startsOn > today)
+      .sort((a, b) => a.startsOn.localeCompare(b.startsOn))[0] ??
     null
   );
 }
 
 export async function getCategoriesFor(kind: "expense" | "income") {
   const supabase = await createClient();
-  const { data } = await supabase.from("categories").select("id, name").eq("kind", kind).order("name");
+  const { data } = await supabase
+    .from("categories")
+    .select("id, name")
+    .eq("kind", kind)
+    .order("name");
   return (data ?? []) as { id: string; name: string }[];
 }
 
@@ -232,7 +320,9 @@ export type IncomeSource = { name: string; environmentId: string };
  * Origens de entrada para sugerir no formulário: as já usadas (mais recentes primeiro)
  * e os ambientes de negócio (ex.: Pro Creator). Nada inventado: tudo vem dos dados do casal.
  */
-export async function getIncomeSources(environments: Environment[]): Promise<IncomeSource[]> {
+export async function getIncomeSources(
+  environments: Environment[],
+): Promise<IncomeSource[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("bills")
@@ -246,7 +336,11 @@ export async function getIncomeSources(environments: Environment[]): Promise<Inc
   }
   for (const r of data ?? []) {
     const key = String(r.description).trim().toLowerCase();
-    if (key && !seen.has(key)) seen.set(key, { name: String(r.description).trim(), environmentId: r.environment_id as string });
+    if (key && !seen.has(key))
+      seen.set(key, {
+        name: String(r.description).trim(),
+        environmentId: r.environment_id as string,
+      });
   }
   return [...seen.values()].slice(0, 8);
 }

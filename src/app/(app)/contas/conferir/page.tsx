@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Pagamentos para conferir" };
 export default function CheckPaymentsPage() {
   return (
     <PageTransition>
-      <div className="mx-auto max-w-xl">
+      <div className="show-money mx-auto max-w-xl">
         <Link href="/painel" transitionTypes={["nav-back"]} className="text-[15px] text-soft">
           ‹ Início
         </Link>

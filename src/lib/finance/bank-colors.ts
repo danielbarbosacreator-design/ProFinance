@@ -26,7 +26,9 @@ export function bankColor(bank: string | null | undefined): string | null {
 }
 
 /** Banco da fatura: o escolhido no formulário, ou tirado do nome ("F01 Nubank", "Fatura Itaú · Ana", "Nubank | Daniel"). */
-export function billBank(bill: Pick<Bill, "description" | "cardBank">): string | null {
+export function billBank(
+  bill: Pick<Bill, "description" | "cardBank">,
+): string | null {
   if (bill.cardBank) return bill.cardBank;
   const d = bill.description.trim();
   const named = d.match(/^(?:f\d{1,2}|fatura)\s+(.+)$/i)?.[1] ?? d;
