@@ -246,3 +246,8 @@ html { overscroll-behavior-y: contain; }
   .voice-ring { opacity: 0; }
   .draw { animation: none; stroke-dashoffset: 0; }
 }
+
+/* Conferir vencidas: a próxima conta entra deslizando */
+@keyframes card-in { from { opacity: 0; transform: translateX(28px) scale(0.98); } to { opacity: 1; transform: none; } }
+.card-in { animation: card-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .card-in { animation: none; } }

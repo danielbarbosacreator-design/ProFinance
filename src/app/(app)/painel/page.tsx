@@ -258,11 +258,16 @@ async function Home({
               cents={Math.abs(s.result)}
               className="money mt-1.5 block text-[34px] font-semibold leading-none sm:text-[38px]"
             />
-            {room && (
+            {s.inTotal > s.inDone && (
+              <p className="mt-1.5 text-[11px] text-muted">
+                se todas as entradas do mês caírem
+              </p>
+            )}
+            {room && (room.leftCents > 0 || s.inTotal > s.inDone) && (
               <p className="mt-2.5 text-xs text-soft">
                 {room.leftCents > 0 ? (
                   <>
-                    Dá{" "}
+                    Hoje dá{" "}
                     <span className="money font-semibold text-ink">
                       {formatBRL(room.perDayCents)}
                     </span>{" "}
@@ -271,7 +276,7 @@ async function Home({
                   </>
                 ) : (
                   <>
-                    Com o que já entrou, faltam{" "}
+                    Hoje, com o que já entrou, faltam{" "}
                     <span className="money font-semibold text-ink">
                       {formatBRL(-room.leftCents)}
                     </span>{" "}
@@ -649,15 +654,15 @@ async function Home({
             ))}
           </div>
           <p className="mt-3.5 text-xs text-muted">
-            {hasCurrent ? "Semana atual em destaque. " : ""}Total pendente{" "}
+            Faltam pagar{" "}
             <span className="money">{formatBRL(sumLeft(toPay))}</span>
             {outside > 0 && (
               <>
-                , sendo <span className="money">{formatBRL(outside)}</span> sem
-                data ou de outros meses
+                {" "}
+                · <span className="money">{formatBRL(outside)}</span> sem data
+                ou de meses anteriores
               </>
             )}
-            .
           </p>
         </section>
       )}
@@ -674,10 +679,14 @@ async function Home({
           legend={
             <div className="flex flex-wrap gap-2">
               {lateCount > 0 && (
-                <span className="flex items-center gap-1.5 rounded-full bg-late-soft px-2.5 py-1.5 text-xs font-medium text-late-ink">
+                <Link
+                  href="/contas/vencidas"
+                  className="press flex items-center gap-1.5 rounded-full bg-late-soft px-2.5 py-1.5 text-xs font-medium text-late-ink"
+                >
                   <span className="h-1.5 w-1.5 rounded-full bg-late" />
-                  {lateCount} {lateCount === 1 ? "vencida" : "vencidas"}
-                </span>
+                  {lateCount} {lateCount === 1 ? "vencida" : "vencidas"} ·
+                  conferir ›
+                </Link>
               )}
               {soonCount > 0 && (
                 <span className="flex items-center gap-1.5 rounded-full bg-soon-soft px-2.5 py-1.5 text-xs font-medium text-soon-ink">
