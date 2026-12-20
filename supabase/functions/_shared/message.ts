@@ -8,6 +8,8 @@ export type Item = {
   due: string;
   amount: number | null;
   paid: number;
+  /** Última parcela de um parcelamento. */
+  last?: boolean;
 };
 
 /** Cartão que fechou ontem e ainda não teve a fatura atualizada. */
@@ -19,6 +21,8 @@ export type Briefing = {
   today: string;
   tomorrow: string;
   monday: boolean;
+  /** Sexta-feira: até quando vai o fim de semana (a segunda, "AAAA-MM-DD"). */
+  weekendUntil?: string | null;
   firstOfMonth: boolean;
   /** Nome do mês atual ("janeiro"). */
   monthName: string;
@@ -29,7 +33,15 @@ export type Briefing = {
   /** Segunda-feira: a pagar de hoje até domingo. */
   week: { count: number; cents: number } | null;
   /** Dia 1: contas do mês e cartões ainda sem a fatura. */
-  month: { count: number; cents: number; awaiting: string[] } | null;
+  month: {
+    count: number;
+    cents: number;
+    awaiting: string[];
+    /** Nome do mês anterior quando ele terminou com tudo quitado. */
+    closedPrev?: string | null;
+    /** Parcelamentos que terminam neste mês. */
+    lasts?: Item[];
+  } | null;
   cards: ClosedCard[];
 };
 
@@ -68,7 +80,9 @@ function amountLine(xs: Item[]) {
     ? ` ${sem === 1 ? "1 ainda sem valor" : `${sem} ainda sem valor`}.`
     : "";
   if (xs.length === 1)
-    return rest(xs[0]) === null ? "Valor a informar." : `${brl(rest(xs[0])!)}.`;
+    return rest(xs[0]) === null
+      ? "Valor a informar."
+      : `${brl(rest(xs[0])!)}.${xs[0].last ? " É a última parcela." : ""}`;
   return `${brl(total(xs))} no total. ${names(xs.map(short))}.${semTxt}`;
 }
 
@@ -81,6 +95,20 @@ function cardsLine(cards: ClosedCard[]) {
   return cards.length === 1
     ? `A fatura do ${banks[0]} fechou: envie o print.`
     : `As faturas ${doBanco(banks)} fecharam: envie os prints.`;
+}
+
+/** "Carro: última parcela neste mês. Depois dela, R$ 850,00 a menos por mês." */
+function lastsLine(xs: Item[]) {
+  if (!xs.length) return null;
+  const cents = xs.reduce((t, i) => t + (i.amount ?? 0), 0);
+  const known = xs.every((i) => i.amount !== null);
+  const head =
+    xs.length === 1
+      ? `${short(xs[0])}: última parcela neste mês.`
+      : `Últimas parcelas neste mês: ${names(xs.map(short))}.`;
+  return known
+    ? `${head} Depois ${xs.length === 1 ? "dela" : "delas"}, ${brl(cents)} a menos por mês.`
+    : head;
 }
 
 function join(...parts: (string | false | null | undefined)[]) {
@@ -120,9 +148,11 @@ export function briefing(b: Briefing): Push | null {
     return {
       title: `${cap(b.monthName)} está aberto`,
       body: join(
+        m.closedPrev && `${cap(m.closedPrev)} encerrado com tudo quitado.`,
         `${m.count} ${m.count === 1 ? "compromisso" : "compromissos"}, ${brl(m.cents)}.${
           m.awaiting.length ? ` Faltam as faturas ${doBanco(m.awaiting)}.` : ""
         }`,
+        lastsLine(m.lasts ?? []),
         entram,
         amanha.length > 0 && `Amanhã: ${brl(total(amanha))}.`,
         cards,
@@ -173,6 +203,25 @@ export function briefing(b: Briefing): Push | null {
         cards,
       ),
       url: vencidas ? "/contas/vencidas" : "/painel",
+    };
+  }
+
+  // Sexta sem nada até segunda e sem atraso: o fim de semana é livre.
+  const until = b.weekendUntil;
+  if (
+    until &&
+    vencidas === 0 &&
+    !b.bills.some((i) => i.due > b.today && i.due <= until)
+  ) {
+    return {
+      title: b.name ? `Fim de semana livre, ${b.name}` : "Fim de semana livre",
+      body: join("Nada vence até segunda.", cards),
+      url:
+        b.cards.length === 1
+          ? `/cartoes/${b.cards[0].id}/atualizar`
+          : b.cards.length
+            ? "/cartoes/print"
+            : "/painel",
     };
   }
 

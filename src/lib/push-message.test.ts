@@ -136,4 +136,58 @@ describe("lembrete do dia, no tom de quem está no comando", () => {
     expect(firstName("Adriele")).toBe("Adriele");
     expect(firstName(null)).toBeNull();
   });
+  it("dia 1: mês anterior quitado e última parcela entram como linhas", () => {
+    const r = briefing(
+      base({
+        firstOfMonth: true,
+        monthName: "março",
+        month: {
+          count: 4,
+          cents: 289000,
+          awaiting: [],
+          closedPrev: "fevereiro",
+          lasts: [item("Carro · 24/24", "2027-03-10", 85000)],
+        },
+      }),
+    );
+    expect(r?.title).toBe("Março está aberto");
+    expect(r?.body.split("\n")[0]).toBe(
+      "Fevereiro encerrado com tudo quitado.",
+    );
+    expect(r?.body).toMatch(
+      /Carro: última parcela neste mês\. Depois dela, R\$\s?850,00 a menos por mês\./,
+    );
+  });
+  it("vence hoje a última parcela: diz que é a última", () => {
+    const r = briefing(
+      base({ bills: [{ ...item("Carro", T, 85000), last: true }] }),
+    );
+    expect(r?.body).toMatch(/850,00\. É a última parcela\./);
+  });
+  it("sexta sem nada até segunda e sem atraso: fim de semana livre", () => {
+    const r = briefing(base({ weekendUntil: "2026-12-24" }));
+    expect(r).toEqual({
+      title: "Fim de semana livre, Daniel",
+      body: "Nada vence até segunda.",
+      url: "/painel",
+    });
+  });
+  it("sexta com atraso ou algo na segunda: não diz que o fim de semana é livre", () => {
+    expect(
+      briefing(
+        base({
+          weekendUntil: "2026-12-24",
+          bills: [item("Luz", "2026-12-10", 9000)],
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      briefing(
+        base({
+          weekendUntil: "2026-12-24",
+          bills: [item("Luz", "2026-12-24", 9000)],
+        }),
+      ),
+    ).toBeNull();
+  });
 });

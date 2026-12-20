@@ -1,6 +1,7 @@
 // Lembrete diário (8h de Brasília), chamado pelo pg_cron com o segredo do agendamento.
 // Uma mensagem por espaço por dia, com o nome de cada pessoa: vencimentos de hoje e amanhã, entradas do dia,
-// cartões que fecharam, o resumo da semana (segunda) e a abertura do mês (dia 1). Sem assunto, sem aviso.
+// cartões que fecharam, o resumo da semana (segunda), o fim de semana livre (sexta) e a abertura do mês (dia 1),
+// com o mês anterior encerrado e as últimas parcelas. Sem assunto, sem aviso.
 import { appServer, json, sendTo, sql, type Sub } from "../_shared/push.ts";
 import { briefing, firstName, type Item } from "../_shared/message.ts";
 
@@ -28,14 +29,29 @@ Deno.serve(async (req) => {
   const today = dayBR(0);
   const tomorrow = dayBR(1);
   const yesterday = dayBR(-1);
-  const monday = new Date(`${today}T12:00:00Z`).getUTCDay() === 1;
+  const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
+  const monday = weekday === 1;
+  const friday = weekday === 5;
+  const weekendUntil = friday ? dayBR(3) : null;
   const firstOfMonth = today.endsWith("-01");
   const monthName = new Date(`${today}T12:00:00Z`).toLocaleDateString("pt-BR", {
     month: "long",
     timeZone: "UTC",
   });
+  const prev = new Date(`${today.slice(0, 8)}01T12:00:00Z`);
+  prev.setUTCMonth(prev.getUTCMonth() - 1);
+  const prevMonthName = prev.toLocaleDateString("pt-BR", {
+    month: "long",
+    timeZone: "UTC",
+  });
 
-  const subs = await sql<(Sub & { household_id: string; user_id: string; display_name: string | null })[]>`
+  const subs = await sql<
+    (Sub & {
+      household_id: string;
+      user_id: string;
+      display_name: string | null;
+    })[]
+  >`
     select s.id, s.endpoint, s.p256dh, s.auth, s.user_id, m.household_id, p.display_name
     from public.push_subscriptions s
     join public.household_members m on m.user_id = s.user_id
@@ -45,15 +61,18 @@ Deno.serve(async (req) => {
 
   const bills = await sql<(Item & { household_id: string })[]>`
     select b.household_id, b.description, b.due_date::text as due, b.amount_cents::int as amount,
-           coalesce((select sum(p.amount_cents) from public.bill_payments p where p.bill_id = b.id), 0)::int as paid
+           coalesce((select sum(p.amount_cents) from public.bill_payments p where p.bill_id = b.id), 0)::int as paid,
+           coalesce(b.installment_total > 1 and b.installment_number = b.installment_total, false) as last
     from public.bills b
     where b.household_id in ${sql(households)}
       and b.direction = 'payable' and b.status in ('open', 'renegotiating')
-      and b.due_date between (${today}::date - 90) and ${tomorrow}::date
+      and b.due_date between (${today}::date - 90) and ${weekendUntil ?? tomorrow}::date
     order by b.due_date, b.description`;
 
   // Fechou ontem (dia limitado ao fim do mês) e a última atualização é de antes do fechamento.
-  const cards = await sql<{ household_id: string; id: string; institution: string }[]>`
+  const cards = await sql<
+    { household_id: string; id: string; institution: string }[]
+  >`
     select a.household_id, a.id, a.institution
     from public.bank_accounts a
     where a.household_id in ${sql(households)}
@@ -108,6 +127,29 @@ Deno.serve(async (req) => {
         order by a.institution`
     : [];
 
+  // Dia 1: o mês anterior terminou com tudo quitado? (havia contas e nenhuma ficou em aberto)
+  const closed = firstOfMonth
+    ? await sql<{ household_id: string }[]>`
+        select b.household_id
+        from public.bills b
+        where b.household_id in ${sql(households)}
+          and b.direction = 'payable' and b.status <> 'canceled'
+          and b.reference_month = (date_trunc('month', ${today}::date) - interval '1 month')::date
+        group by b.household_id
+        having count(*) > 0 and count(*) filter (where b.status in ('open', 'renegotiating')) = 0`
+    : [];
+  // Dia 1: parcelamentos que terminam neste mês.
+  const lasts = firstOfMonth
+    ? await sql<(Item & { household_id: string })[]>`
+        select b.household_id, b.description, b.due_date::text as due, b.amount_cents::int as amount, 0 as paid
+        from public.bills b
+        where b.household_id in ${sql(households)}
+          and b.direction = 'payable' and b.status <> 'canceled'
+          and b.installment_total > 1 and b.installment_number = b.installment_total
+          and b.reference_month = date_trunc('month', ${today}::date)::date
+        order by b.amount_cents desc nulls last`
+    : [];
+
   const result = { today, households: 0, sent: 0, gone: 0, failed: 0 };
   for (const hh of households) {
     const week = weeks.find((w) => w.household_id === hh);
@@ -116,16 +158,25 @@ Deno.serve(async (req) => {
       today,
       tomorrow,
       monday,
+      weekendUntil,
       firstOfMonth,
       monthName,
       bills: bills.filter((b) => b.household_id === hh),
       incomes: incomes.filter((i) => i.household_id === hh),
-      week: monday ? { count: Number(week?.count ?? 0), cents: Number(week?.cents ?? 0) } : null,
+      week: monday
+        ? { count: Number(week?.count ?? 0), cents: Number(week?.cents ?? 0) }
+        : null,
       month: firstOfMonth
         ? {
             count: Number(month?.count ?? 0),
             cents: Number(month?.cents ?? 0),
-            awaiting: awaiting.filter((a) => a.household_id === hh).map((a) => a.institution),
+            awaiting: awaiting
+              .filter((a) => a.household_id === hh)
+              .map((a) => a.institution),
+            closedPrev: closed.some((c) => c.household_id === hh)
+              ? prevMonthName
+              : null,
+            lasts: lasts.filter((l) => l.household_id === hh),
           }
         : null,
       cards: cards
@@ -143,7 +194,12 @@ Deno.serve(async (req) => {
       const own = mine.filter((s) => s.user_id === uid);
       const msg = briefing({ ...ctx, name: firstName(own[0]?.display_name) });
       if (!msg) continue;
-      const r = await sendTo(own, { title: msg.title, body: msg.body, url: msg.url, tag: `pf-${today}` });
+      const r = await sendTo(own, {
+        title: msg.title,
+        body: msg.body,
+        url: msg.url,
+        tag: `pf-${today}`,
+      });
       result.sent += r.sent;
       result.gone += r.gone;
       result.failed += r.failed;
