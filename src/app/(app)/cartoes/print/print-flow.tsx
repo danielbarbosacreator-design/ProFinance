@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BankPicker } from "@/components/finance/bank-picker";
 import {
   FormMessage,
@@ -602,7 +603,33 @@ export function PrintFlow({
   );
 }
 
-/** Saldo da conta: pode ser negativo (cheque especial). O teclado numérico do iPhone não tem menos: botão troca o sinal. */
+const PAD = [
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  ",",
+  "0",
+  "back",
+] as const;
+
+function prettyAmount(raw: string) {
+  const [int, dec] = raw.split(",");
+  const i = (int || "0")
+    .replace(/\./g, "")
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return dec !== undefined ? `${i},${dec}` : i;
+}
+
+/**
+ * Saldo da conta: pode ser negativo (cheque especial). O teclado numérico do iPhone não tem menos,
+ * então este campo abre o teclado do próprio app, com "+ Positivo" e "− Negativo".
+ */
 function BalanceField({
   label,
   value,
@@ -614,36 +641,111 @@ function BalanceField({
   onChange: (v: string) => void;
   required?: boolean;
 }) {
+  const [open, setOpen] = useState(false);
   const neg = value.trim().startsWith("-");
+  const abs = value.trim().replace(/^-\s*/, "");
+
+  function setSign(n: boolean) {
+    onChange(n ? `-${abs}` : abs);
+  }
+  function press(k: (typeof PAD)[number]) {
+    let cur = abs.replace(/\./g, "");
+    if (k === "back") cur = cur.slice(0, -1);
+    else if (k === ",") cur = cur.includes(",") ? cur : (cur || "0") + ",";
+    else {
+      const [int, dec] = cur.split(",");
+      if (dec !== undefined) cur = dec.length >= 2 ? cur : cur + k;
+      else if (int.length < 9) cur = int === "0" ? k : cur + k;
+    }
+    onChange(neg && cur ? `-${cur}` : cur);
+  }
+
+  const shown = abs ? `${neg ? "-" : ""}R$ ${prettyAmount(abs)}` : "";
   return (
     <div>
-      <div className="flex items-center justify-between gap-3">
-        <label htmlFor="balance" className={labelClass}>
-          {label}
-        </label>
-        <button
-          type="button"
-          aria-pressed={neg}
-          onClick={() =>
-            onChange(
-              neg ? value.trim().replace(/^-\s*/, "") : `-${value.trim()}`,
-            )
-          }
-          className={`mb-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${neg ? "border-late/50 bg-late-soft text-late-ink" : "border-line text-muted"}`}
-        >
-          {neg ? "Negativo" : "Está negativo?"}
-        </button>
-      </div>
-      <input
-        id="balance"
-        name="balance"
-        inputMode="decimal"
-        required={required}
-        placeholder="0,00"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={`${inputClass} money ${neg ? "text-late-ink" : ""}`}
-      />
+      <input type="hidden" name="balance" value={value} />
+      <p className={labelClass}>{label}</p>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-required={required}
+        className={`${inputClass} money flex items-center justify-between text-left ${neg ? "text-late-ink" : ""}`}
+      >
+        <span className={shown ? "" : "text-muted"}>{shown || "0,00"}</span>
+        {neg && (
+          <span className="rounded-full bg-late-soft px-2 py-0.5 text-[11px] font-semibold text-late-ink">
+            Negativo
+          </span>
+        )}
+      </button>
+
+      {open &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[80]"
+            role="dialog"
+            aria-label={label}
+          >
+            <button
+              type="button"
+              aria-label="Fechar teclado"
+              onClick={() => setOpen(false)}
+              className="absolute inset-0 bg-black/50"
+            />
+            <div className="pop-in absolute inset-x-0 bottom-0 mx-auto max-w-xl rounded-t-[32px] border-t border-veil/10 bg-gradient-to-b from-sheet-from to-sheet-to px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              <p
+                className={`money text-center text-[34px] font-semibold leading-tight ${neg ? "text-late-ink" : ""}`}
+                aria-live="polite"
+              >
+                {shown || "R$ 0"}
+              </p>
+              <div
+                className="mx-auto mt-3 grid max-w-xs grid-cols-2 gap-1 rounded-full bg-veil/[0.06] p-1"
+                role="radiogroup"
+                aria-label="Sinal do saldo"
+              >
+                {[
+                  { n: false, t: "+ Positivo" },
+                  { n: true, t: "− Negativo" },
+                ].map((o) => (
+                  <button
+                    key={o.t}
+                    type="button"
+                    role="radio"
+                    aria-checked={neg === o.n}
+                    onClick={() => setSign(o.n)}
+                    className={`rounded-full py-2 text-sm font-semibold transition ${neg === o.n ? (o.n ? "bg-late text-white" : "bg-ink text-paper") : "text-muted"}`}
+                  >
+                    {o.t}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                {PAD.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => press(k)}
+                    aria-label={
+                      k === "back" ? "Apagar" : k === "," ? "Vírgula" : k
+                    }
+                    className="press h-[52px] rounded-[16px] border border-veil/[0.07] bg-veil/[0.05] text-xl font-medium"
+                  >
+                    {k === "back" ? "⌫" : k}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="press mt-3 w-full rounded-xl bg-brand py-3.5 text-[15px] font-semibold text-on-brand"
+              >
+                Pronto
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
