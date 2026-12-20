@@ -152,6 +152,111 @@ describe("prints reais do app do Nubank", () => {
       ].join("\n"),
       today,
     );
-    expect(r).toMatchObject({ kind: "bank", bank: "Nubank", balanceCents: 32100 });
+    expect(r).toMatchObject({
+      kind: "bank",
+      bank: "Nubank",
+      balanceCents: 32100,
+    });
+  });
+});
+
+// Texto como o OCR devolve as telas do app do Sicredi (valores trocados).
+describe("prints reais do app do Sicredi", () => {
+  const today = "2026-12-20";
+  it("início: saldo atual zerado conta como saldo, e a cooperativa identifica o banco", () => {
+    const r = readScreen(
+      [
+        "(My Minha cooperativa >",
+        "Saldo atual",
+        "R$ 0,00",
+        "Detalhar saldo",
+        "Extrato Pagar Pix Crédito Central de",
+        "Cartões",
+      ].join("\n"),
+      today,
+    );
+    expect(r).toMatchObject({ kind: "bank", bank: "Sicredi", balanceCents: 0 });
+  });
+  it("cartões: limite disponível zerado e limite total definido", () => {
+    const r = readScreen(
+      [
+        "Mastercard Internacional",
+        "ne Sicredi » Final 0000",
+        "Crédito e débito",
+        "Limite disponível para uso",
+        "R$ 0,00",
+        "Limite total definido RS 2.000,00",
+        "Fatura fechada",
+        "3) G) Cartão desbloqueado",
+      ].join("\n"),
+      today,
+    );
+    expect(r).toMatchObject({
+      kind: "credit",
+      bank: "Sicredi",
+      freeCents: 0,
+      limitCents: 200000,
+      amountCents: null,
+    });
+  });
+  it("gestão do limite: 'utilizou todo seu limite' é limite livre zero", () => {
+    const r = readScreen(
+      [
+        "— Gestão do limite",
+        "Limite total selecionado",
+        "R$ 2.000,00 4",
+        "RS 1,00 RS 2.000,00",
+        "Você utilizou todo seu limite.",
+      ].join("\n"),
+      today,
+    );
+    expect(r).toMatchObject({
+      kind: "credit",
+      freeCents: 0,
+      limitCents: 200000,
+    });
+  });
+  it("fatura fechada já paga: não vira conta a pagar", () => {
+    const r = readScreen(
+      [
+        "— Faturas",
+        "Out 26 Nov26 Dez 26 Jan27 Fev 27",
+        "Fatura fechada",
+        "R$900,00",
+        "Vencimento: 15 de dez.",
+        "Pagamento mínimo: RS 135,00",
+        "Pagamento recebido RS 900,00",
+        "R$ 52,44 08 de nov.",
+      ].join("\n"),
+      today,
+    );
+    expect(r).toMatchObject({
+      amountCents: null,
+      dueDate: null,
+      onlyPaid: true,
+    });
+  });
+  it("próxima fatura: valor, vencimento e fechamento", () => {
+    const r = readScreen(
+      [
+        "— Faturas",
+        "Nov 26 Dez26  JanZ27  Fev27",
+        "Próxima fatura",
+        "R$ 640,00",
+        "Vencimento: 15 de jan.",
+        "Fechamento: 01 de jan.",
+        "(4) PAGAMENTO DE FATURA",
+        "- R$ 900,00 14 de dez.",
+        "R$ 83,98 (02/03) 07 de nov.",
+      ].join("\n"),
+      today,
+    );
+    expect(r).toMatchObject({
+      kind: "credit",
+      amountCents: 64000,
+      dueDate: "2027-01-15",
+      closeDate: "2027-01-01",
+      onlyPaid: false,
+    });
   });
 });

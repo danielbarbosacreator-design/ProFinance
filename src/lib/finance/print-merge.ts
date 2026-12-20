@@ -17,26 +17,36 @@ export type PrintRead = {
   note: { ok: boolean; text: string };
 };
 
-const FIELDS = [
-  "amount",
-  "due",
-  "limit",
-  "free",
-  "closeDay",
-  "closeOn",
-  "balance",
-] as const;
-
 const hasCard = (r: PrintRead) =>
   !!(r.amount || r.due || r.limit || r.free || r.closeDay);
 
+const BILL = ["amount", "due", "closeDay", "closeOn"] as const;
+const OTHER = ["limit", "free", "balance"] as const;
+
+/** A fatura que importa entre duas: a próxima a vencer a partir de hoje; sem vencimento, fica a primeira. */
+function betterBill(a: PrintRead, b: PrintRead, today: string): boolean {
+  if (!b.amount) return false;
+  if (!a.amount) return true;
+  const aNext = !!a.due && a.due >= today;
+  const bNext = !!b.due && b.due >= today;
+  if (bNext && !aNext) return !a.due || a.due < today;
+  return aNext && bNext && b.due < a.due;
+}
+
 /**
- * Vários prints de uma vez: tudo do mesmo banco (fatura, limite e saldo da conta) vira uma conferência só.
- * Campo já lido não é trocado; só completa o que faltava. Sem banco lido, não junta.
+ * Vários prints de uma vez: tudo do mesmo banco (faturas, limite e saldo da conta) vira uma conferência só.
+ * - Prints sem o nome do banco (tela de fatura, de limite) vão para o banco lido nos outros, quando só um aparece.
+ * - Entre várias faturas (dezembro paga, janeiro, fevereiro), fica a próxima a pagar.
+ * - Limite e saldo já lidos não são trocados; só completa o que faltava. Sem banco nenhum, não junta.
  */
-export function mergeReads(reads: PrintRead[]): PrintRead[] {
+export function mergeReads(reads: PrintRead[], today: string): PrintRead[] {
+  const banks: string[] = [];
+  for (const r of reads)
+    if (r.bank && !banks.some((b) => sameBank(b, r.bank))) banks.push(r.bank);
+  const only = banks.length === 1 ? banks[0] : "";
   const out: (PrintRead & { count: number })[] = [];
-  for (const r of reads) {
+  for (const raw of reads) {
+    const r = !raw.bank && only ? { ...raw, bank: only } : raw;
     const same = r.bank
       ? out.find((o) => o.bank && sameBank(o.bank, r.bank))
       : undefined;
@@ -44,7 +54,11 @@ export function mergeReads(reads: PrintRead[]): PrintRead[] {
       out.push({ ...r, count: 1 });
       continue;
     }
-    for (const f of FIELDS) if (!same[f] && r[f]) same[f] = r[f];
+    if (betterBill(same, r, today)) for (const f of BILL) same[f] = r[f];
+    else
+      for (const f of BILL)
+        if (!same[f] && r[f] && (!same.amount || !r.amount)) same[f] = r[f];
+    for (const f of OTHER) if (!same[f] && r[f]) same[f] = r[f];
     if (same.kind !== r.kind) same.kind = "both";
     same.count++;
     same.note = same.note.ok || r.note.ok ? { ok: true, text: "" } : same.note;

@@ -157,17 +157,22 @@ export function PrintFlow({
                 ? ""
                 : centsToInput(r.balanceCents)
               : "",
-          note: found
+          note: r.onlyPaid
             ? {
-                ok: true,
-                text: r.bank
-                  ? "Li o print. Confira e salve."
-                  : "Li o print. Escolha o banco e confira.",
-              }
-            : {
                 ok: false,
-                text: "Não consegui ler os valores desse print. Preencha abaixo.",
-              },
+                text: "Esse print mostra uma fatura já paga. Mande o da próxima fatura.",
+              }
+            : found
+              ? {
+                  ok: true,
+                  text: r.bank
+                    ? "Li o print. Confira e salve."
+                    : "Li o print. Escolha o banco e confira.",
+                }
+              : {
+                  ok: false,
+                  text: "Não consegui ler os valores desse print. Preencha abaixo.",
+                },
         },
       ];
     } catch (e) {
@@ -200,7 +205,7 @@ export function PrintFlow({
               : "o print";
         reads.push(...(await parse(files[i], label)));
       }
-      const all = mergeReads(reads).map((r) =>
+      const all = mergeReads(reads, today).map((r) =>
         fillDue(r, find("credit", r.bank)?.dueDay ?? null, today),
       );
       setQueue(all.length > 1 ? all : []);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fillDue, mergeReads, type PrintRead } from "./print-merge";
 
+const T = "2026-12-20";
 const read = (p: Partial<PrintRead>): PrintRead => ({
   kind: "credit",
   bank: "",
@@ -17,10 +18,13 @@ const read = (p: Partial<PrintRead>): PrintRead => ({
 
 describe("vários prints de uma vez", () => {
   it("fatura num print e limite em outro do mesmo cartão viram uma conferência", () => {
-    const r = mergeReads([
-      read({ bank: "Nubank", amount: "774,54", due: "2026-12-20" }),
-      read({ bank: "Nubank", free: "198,90", limit: "1.300,00" }),
-    ]);
+    const r = mergeReads(
+      [
+        read({ bank: "Nubank", amount: "774,54", due: "2026-12-20" }),
+        read({ bank: "Nubank", free: "198,90", limit: "1.300,00" }),
+      ],
+      T,
+    );
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({
       amount: "774,54",
@@ -31,23 +35,29 @@ describe("vários prints de uma vez", () => {
     expect(r[0].note.text).toContain("Juntei 2 prints do Nubank");
   });
   it("não troca valor já lido pelo do print seguinte", () => {
-    const r = mergeReads([
-      read({ bank: "Nubank", amount: "774,54" }),
-      read({ bank: "Nubank", amount: "100,00" }),
-    ]);
+    const r = mergeReads(
+      [
+        read({ bank: "Nubank", amount: "774,54" }),
+        read({ bank: "Nubank", amount: "100,00" }),
+      ],
+      T,
+    );
     expect(r[0].amount).toBe("774,54");
   });
   it("cartão, limite e conta do mesmo banco viram uma conferência só", () => {
-    const r = mergeReads([
-      read({
-        bank: "Nubank",
-        amount: "774,54",
-        free: "198,90",
-        closeOn: "2027-01-10",
-      }),
-      read({ bank: "Nubank", limit: "1.300,00", free: "198,89" }),
-      read({ kind: "bank", bank: "Nubank", balance: "214,43" }),
-    ]);
+    const r = mergeReads(
+      [
+        read({
+          bank: "Nubank",
+          amount: "774,54",
+          free: "198,90",
+          closeOn: "2027-01-10",
+        }),
+        read({ bank: "Nubank", limit: "1.300,00", free: "198,89" }),
+        read({ kind: "bank", bank: "Nubank", balance: "214,43" }),
+      ],
+      T,
+    );
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({
       kind: "both",
@@ -60,12 +70,10 @@ describe("vários prints de uma vez", () => {
     expect(r[0].note.text).toContain("Juntei 3 prints do Nubank");
   });
   it("bancos diferentes e prints sem banco não se juntam", () => {
-    const r = mergeReads([
-      read({ bank: "Nubank" }),
-      read({ bank: "Sicredi" }),
-      read({}),
-      read({}),
-    ]);
+    const r = mergeReads(
+      [read({ bank: "Nubank" }), read({ bank: "Sicredi" }), read({}), read({})],
+      T,
+    );
     expect(r).toHaveLength(4);
   });
 });
@@ -97,5 +105,65 @@ describe("vencimento que não aparece no print", () => {
     expect(
       fillDue(read({ kind: "bank", balance: "1,00" }), 17, "2026-12-20").due,
     ).toBe("");
+  });
+});
+
+describe("prints do Sicredi (fatura e limite sem o nome do banco)", () => {
+  it("vão para o banco lido nos outros e fica a próxima fatura a pagar", () => {
+    const r = mergeReads(
+      [
+        read({ kind: "bank", bank: "Sicredi", balance: "0,00" }),
+        read({ bank: "Sicredi", free: "0,00", limit: "1.500,00" }),
+        read({ free: "0,00", limit: "1.500,00" }),
+        read({ note: { ok: false, text: "paga" } }),
+        read({
+          amount: "750,00",
+          due: "2027-01-15",
+          closeOn: "2027-01-01",
+          closeDay: "1",
+        }),
+        read({
+          amount: "750,00",
+          due: "2027-02-15",
+          closeOn: "2027-02-01",
+          closeDay: "1",
+        }),
+      ],
+      T,
+    );
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({
+      kind: "both",
+      bank: "Sicredi",
+      balance: "0,00",
+      free: "0,00",
+      limit: "1.500,00",
+      amount: "750,00",
+      due: "2027-01-15",
+      closeOn: "2027-01-01",
+    });
+    expect(r[0].note.text).toContain("Juntei 6 prints do Sicredi");
+  });
+  it("fatura já vencida perde para a próxima, mesmo vindo antes", () => {
+    const r = mergeReads(
+      [
+        read({ bank: "Sicredi", amount: "982,38", due: "2026-12-15" }),
+        read({ bank: "Sicredi", amount: "750,00", due: "2027-01-15" }),
+      ],
+      T,
+    );
+    expect(r[0]).toMatchObject({ amount: "750,00", due: "2027-01-15" });
+  });
+  it("dois bancos no lote: print sem banco não é adivinhado", () => {
+    const r = mergeReads(
+      [
+        read({ bank: "Nubank" }),
+        read({ bank: "Sicredi" }),
+        read({ amount: "1,00" }),
+      ],
+      T,
+    );
+    expect(r).toHaveLength(3);
+    expect(r[2].bank).toBe("");
   });
 });
