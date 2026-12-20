@@ -106,7 +106,8 @@ export function matchPayments(opts: {
     }
   }
 
-  cands.sort((a, b) => b.score - a.score || a.gap - b.gap);
+  // conta sem valor: o maior pagamento da fatura (um pagamento parcial pequeno não define o valor)
+  cands.sort((a, b) => b.score - a.score || (a.s.fillsAmount && b.s.fillsAmount ? b.s.tx.amountCents - a.s.tx.amountCents : 0) || a.gap - b.gap);
   const billsDone = new Set<string>();
   const txDone = new Set<string>();
   const out: Suggestion[] = [];

@@ -49,6 +49,17 @@ describe("matchPayments com os casos de dezembro", () => {
     expect(s.tx.amountCents).toBe(69963);
   });
 
+  it("conta sem valor: usa o pagamento cheio da fatura, não um parcial pequeno mais perto da data", () => {
+    const [s] = run(
+      [bill({ description: "F01 Nubank", amountCents: null, dueDate: "2026-12-08" })],
+      [
+        tx({ institution: "Nubank", direction: "out", amountCents: 2000, occurredOn: "2026-12-03", description: "Pagamento de fatura" }),
+        tx({ institution: "Nubank", accountKind: "credit", direction: "in", amountCents: 69963, occurredOn: "2026-12-18", description: "Pagamento recebido" }),
+      ],
+    );
+    expect(s.tx.amountCents).toBe(69963);
+  });
+
   it("contabilidade: escolhe o Pix com nome parecido, ignora Facebook e transferência para si", () => {
     const right = tx({ amountCents: 40000, occurredOn: "2026-12-03", description: "Transferência enviada pelo Pix|REGENCIA SERVICOS CONTABEIS LTDA" });
     const out = run(
