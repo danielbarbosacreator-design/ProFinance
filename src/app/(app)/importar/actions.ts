@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { requireUser } from "@/lib/data";
+import { getEnvironments } from "@/lib/finance/data";
 import { normalize } from "@/lib/import/parse";
 import { createClient } from "@/lib/supabase/server";
 
@@ -98,4 +99,11 @@ export async function runImport(environmentId: string, items: ImportItem[]): Pro
   refresh();
   const r = data as { inserted: number; inserted_cents: number; skipped: number; skipped_cents: number };
   return { inserted: r.inserted, insertedCents: Number(r.inserted_cents), skipped: r.skipped, skippedCents: Number(r.skipped_cents) };
+}
+
+/** Onde as contas faladas no "+" podem entrar (o primeiro é o padrão). */
+export async function quickEnvironments(): Promise<{ id: string; name: string }[]> {
+  await requireUser();
+  const envs = await getEnvironments();
+  return envs.map((e) => ({ id: e.id, name: e.name }));
 }

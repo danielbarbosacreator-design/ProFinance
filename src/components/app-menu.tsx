@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { QuickVoice } from "./quick-voice";
 
 type Panel = null | "add";
 
@@ -214,8 +215,8 @@ export function AppMenu() {
           aria-hidden="true"
           className="mx-auto h-[5px] w-10 rounded-full bg-veil/20"
         />
-        <Suspense fallback={<MainSheet close={close} />}>
-          <SheetBody close={close} />
+        <Suspense fallback={<MainSheet close={close} open={panel === "add"} />}>
+          <SheetBody close={close} open={panel === "add"} />
         </Suspense>
         <button
           type="button"
@@ -230,89 +231,80 @@ export function AppMenu() {
 }
 
 /** O "+" muda com a aba: em Cartões, mandar print do cartão/conta ou o PDF; nas outras, lançar e importar. */
-function SheetBody({ close }: { close: () => void }) {
+function SheetBody({ close, open }: { close: () => void; open: boolean }) {
   const path = usePathname();
   return path.startsWith("/cartoes") ? (
     <CardsSheet close={close} />
   ) : (
-    <MainSheet close={close} />
+    <MainSheet close={close} open={open} />
   );
 }
 
-function MainSheet({ close }: { close: () => void }) {
+function MainSheet({ close, open }: { close: () => void; open: boolean }) {
+  // Falando: o painel vira só o microfone e a conferência (sem trocar de tela).
+  const [voice, setVoice] = useState(false);
   return (
     <>
-      <h2 className="mt-4 text-xl font-semibold">Adicionar</h2>
-      <div className="mt-4 grid grid-cols-2 gap-2.5">
-        <Link
-          href="/contas/nova?tipo=receber"
-          transitionTypes={["nav-forward"]}
-          onClick={close}
-          className="press flex h-[104px] flex-col justify-between rounded-[22px] bg-ink p-3.5 text-paper"
-        >
-          <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-paper/15">
-            <Icon d={MENU[1].icon} size={18} />
-          </span>
-          <span className="font-semibold">Lançar entrada</span>
-        </Link>
-        <Link
-          href="/contas/nova?tipo=pagar"
-          transitionTypes={["nav-forward"]}
-          onClick={close}
-          className="press flex h-[104px] flex-col justify-between rounded-[22px] border border-veil/10 bg-veil/5 p-3.5"
-        >
-          <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-veil/10">
-            <Icon d={MENU[2].icon} size={18} />
-          </span>
-          <span className="font-semibold">Lançar conta</span>
-        </Link>
-      </div>
-      <Link
-        href="/importar?tipo=voz"
-        transitionTypes={["nav-forward"]}
-        onClick={close}
-        className="press mt-2.5 flex items-center gap-3 rounded-[22px] border border-veil/10 bg-veil/5 p-3.5"
-      >
-        <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-veil/10">
-          <Icon
-            d="M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3"
-            size={18}
-          />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold">Falar</span>
-          <span className="block text-xs text-muted">
-            &quot;Conta de luz 238 reais dia 10&quot;
-          </span>
-        </span>
-        <span className="text-muted" aria-hidden="true">
-          ›
-        </span>
-      </Link>
-      <p className="mt-5 px-1 text-[13px] font-medium text-muted">Importar</p>
-      <ul className="mt-2 space-y-2">
-        {IMPORTS.map((i) => (
-          <li key={i.tipo}>
+      {!voice && (
+        <>
+          <h2 className="mt-4 text-xl font-semibold">Adicionar</h2>
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
             <Link
-              href={`/importar?tipo=${i.tipo}`}
+              href="/contas/nova?tipo=receber"
               transitionTypes={["nav-forward"]}
               onClick={close}
-              className="press flex items-center gap-3 rounded-[20px] border border-veil/[0.07] bg-veil/[0.04] p-3.5"
+              className="press flex h-[104px] flex-col justify-between rounded-[22px] bg-ink p-3.5 text-paper"
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-veil/[0.08]">
-                <Icon d={i.icon} size={19} />
+              <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-paper/15">
+                <Icon d={MENU[1].icon} size={18} />
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">{i.label}</span>
-                <span className="block text-xs text-muted">{i.hint}</span>
-              </span>
-              <span className="text-muted" aria-hidden="true">
-                ›
-              </span>
+              <span className="font-semibold">Lançar entrada</span>
             </Link>
-          </li>
-        ))}
-      </ul>
+            <Link
+              href="/contas/nova?tipo=pagar"
+              transitionTypes={["nav-forward"]}
+              onClick={close}
+              className="press flex h-[104px] flex-col justify-between rounded-[22px] border border-veil/10 bg-veil/5 p-3.5"
+            >
+              <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-veil/10">
+                <Icon d={MENU[2].icon} size={18} />
+              </span>
+              <span className="font-semibold">Lançar conta</span>
+            </Link>
+          </div>
+        </>
+      )}
+      <QuickVoice open={open} close={close} onActive={setVoice} />
+      {!voice && (
+        <>
+          <p className="mt-5 px-1 text-[13px] font-medium text-muted">
+            Importar
+          </p>
+          <ul className="mt-2 space-y-2">
+            {IMPORTS.map((i) => (
+              <li key={i.tipo}>
+                <Link
+                  href={`/importar?tipo=${i.tipo}`}
+                  transitionTypes={["nav-forward"]}
+                  onClick={close}
+                  className="press flex items-center gap-3 rounded-[20px] border border-veil/[0.07] bg-veil/[0.04] p-3.5"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-veil/[0.08]">
+                    <Icon d={i.icon} size={19} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{i.label}</span>
+                    <span className="block text-xs text-muted">{i.hint}</span>
+                  </span>
+                  <span className="text-muted" aria-hidden="true">
+                    ›
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </>
   );
 }

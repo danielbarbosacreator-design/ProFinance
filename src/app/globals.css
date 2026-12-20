@@ -231,3 +231,18 @@ html { overscroll-behavior-y: contain; }
 @keyframes ring-draw { from { stroke-dasharray: 0 999; } }
 .ring-draw { animation: ring-draw 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both; }
 @media (prefers-reduced-motion: reduce) { .ring-draw { animation: none; } }
+
+/* Falar no "+": ondas do microfone, barras da voz e o check de salvo */
+@keyframes voice-ring { from { transform: scale(1); opacity: 0.4; } to { transform: scale(1.9); opacity: 0; } }
+.voice-ring { animation: voice-ring 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite; }
+.voice-ring-2 { animation-delay: 0.6s; }
+.voice-ring-3 { animation-delay: 1.2s; }
+@keyframes voice-bar { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+.voice-bar { animation: voice-bar 0.9s ease-in-out infinite; transform-origin: center; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.draw { stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw 0.45s 0.1s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .voice-ring, .voice-bar { animation: none; }
+  .voice-ring { opacity: 0; }
+  .draw { animation: none; stroke-dashoffset: 0; }
+}
