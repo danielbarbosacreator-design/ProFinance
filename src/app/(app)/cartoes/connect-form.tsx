@@ -29,6 +29,7 @@ export function ConnectForm({ again = false }: { again?: boolean }) {
 
   return (
     <form action={action} className="space-y-4" autoComplete="off">
+      {again && <input type="hidden" name="again" value="1" />}
       <div>
         <label htmlFor="client_id" className="mb-1.5 block text-sm font-medium">
           Client ID
@@ -88,12 +89,12 @@ export function ConnectForm({ again = false }: { again?: boolean }) {
           name="item_ids"
           rows={3}
           defaultValue={v?.itemIds ?? ""}
-          placeholder={"Um por linha. Pode colar junto com o nome do banco."}
+          placeholder={again ? "Deixe vazio para manter as conexões atuais." : "Um por linha. Pode colar junto com o nome do banco."}
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
           className={`${field} resize-none font-mono text-[13px]`}
-          required
+          required={!again}
         />
       </div>
 
