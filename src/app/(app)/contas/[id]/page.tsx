@@ -8,7 +8,7 @@ import { PayForm } from "@/components/finance/pay-form";
 import { Card } from "@/components/ui";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { isOpen, isOverdue, remainingCents } from "@/lib/finance/calc";
-import { getBill, getCategoriesFor, getEnvironments } from "@/lib/finance/data";
+import { getBill, getCardBanks, getCategoriesFor, getEnvironments } from "@/lib/finance/data";
 import { getHousehold, requireUser } from "@/lib/data";
 import { shortDate, todayISO } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
@@ -35,12 +35,13 @@ export default function BillPage({ params }: PageProps<"/contas/[id]">) {
 async function BillDetail({ params }: { params: PageProps<"/contas/[id]">["params"] }) {
   const { id } = await params;
   const user = await requireUser();
-  const [bill, household, environments, expense, income] = await Promise.all([
+  const [bill, household, environments, expense, income, cardBanks] = await Promise.all([
     getBill(id),
     getHousehold(user.id),
     getEnvironments(),
     getCategoriesFor("expense"),
     getCategoriesFor("income"),
+    getCardBanks(),
   ]);
   if (!bill || !household) notFound();
 
@@ -119,6 +120,9 @@ async function BillDetail({ params }: { params: PageProps<"/contas/[id]">["param
           incomeCategories={income}
           bill={bill}
           defaultMonth={bill.referenceMonth.slice(0, 7)}
+          cardBanks={cardBanks}
+          members={household.members.map((m) => ({ id: m.userId, name: m.name }))}
+          meId={user.id}
         />
       </Card>
 

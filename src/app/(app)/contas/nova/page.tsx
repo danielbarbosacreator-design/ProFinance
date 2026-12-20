@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PageTransition } from "@/components/motion/page-transition";
 import { Suspense } from "react";
 import { BillForm } from "@/components/finance/bill-form";
-import { getCategoriesFor, getIncomeSources, loadContext } from "@/lib/finance/data";
+import { getCardBanks, getCategoriesFor, getIncomeSources, loadContext } from "@/lib/finance/data";
 
 export const metadata: Metadata = { title: "Novo lançamento" };
 
@@ -25,7 +25,12 @@ export default function NewBillPage({ searchParams }: PageProps<"/contas/nova">)
 async function NewBill({ searchParams }: { searchParams: PageProps<"/contas/nova">["searchParams"] }) {
   const ctx = await loadContext(searchParams);
   const tipo = (await searchParams).tipo;
-  const [expense, income, sources] = await Promise.all([getCategoriesFor("expense"), getCategoriesFor("income"), getIncomeSources(ctx.environments)]);
+  const [expense, income, sources, cardBanks] = await Promise.all([
+    getCategoriesFor("expense"),
+    getCategoriesFor("income"),
+    getIncomeSources(ctx.environments),
+    getCardBanks(),
+  ]);
   return (
     <div className="mt-4">
       <BillForm
@@ -36,7 +41,11 @@ async function NewBill({ searchParams }: { searchParams: PageProps<"/contas/nova
         defaultEnvId={ctx.envId}
         defaultMonth={ctx.month.slice(0, 7)}
         defaultDirection={tipo === "receber" ? "receivable" : "payable"}
+        defaultKind={tipo === "fatura" ? "fatura" : "conta"}
         incomeSources={sources}
+        cardBanks={cardBanks}
+        members={ctx.household.members.map((m) => ({ id: m.userId, name: m.name }))}
+        meId={ctx.user.id}
         heading
       />
     </div>

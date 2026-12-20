@@ -22,7 +22,15 @@ export type Bill = {
   notes: string | null;
   paidCents: number; // soma dos pagamentos registrados
   recurringRuleId?: string | null; // entrada/conta que se repete todo mês
+  cardBank?: string | null; // fatura de cartão lançada à mão: banco
+  cardOwner?: string | null; // e de quem é o cartão
 };
+
+/** Fatura de cartão: marcada como fatura, ou no padrão antigo dos nomes ("F01 Nubank", "Fatura Itaú"). */
+export function isCardBill(b: Pick<Bill, "direction" | "description" | "cardBank">): boolean {
+  if (b.direction !== "payable") return false;
+  return Boolean(b.cardBank) || /^(f\d{1,2}|fatura)\b/i.test(b.description.trim());
+}
 
 export type Payment = { billId: string; environmentId: string; direction: Direction; amountCents: number; paidOn: string };
 

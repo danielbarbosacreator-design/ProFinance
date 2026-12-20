@@ -2,7 +2,12 @@
 
 import { useActionState, useRef, useState } from "react";
 import { saveBill, type ActionState } from "@/app/(app)/contas/actions";
-import { FormMessage, SubmitButton, inputClass, labelClass } from "@/components/ui";
+import {
+  FormMessage,
+  SubmitButton,
+  inputClass,
+  labelClass,
+} from "@/components/ui";
 import { AmountPad } from "./amount-pad";
 import type { Bill, Environment } from "@/lib/finance/calc";
 
@@ -25,6 +30,10 @@ export function BillForm({
   defaultDirection = "payable",
   incomeSources = [],
   heading = false,
+  cardBanks = { used: [], common: [] },
+  members = [],
+  meId,
+  defaultKind = "conta",
 }: {
   householdId: string;
   environments: Environment[];
@@ -36,22 +45,65 @@ export function BillForm({
   defaultDirection?: Bill["direction"];
   incomeSources?: Source[];
   heading?: boolean;
+  cardBanks?: { used: string[]; common: string[] };
+  members?: { id: string; name: string }[];
+  meId?: string;
+  defaultKind?: "conta" | "fatura";
 }) {
   const [state, action] = useActionState<ActionState, FormData>(saveBill, {});
-  const [direction, setDirection] = useState<Bill["direction"]>(bill?.direction ?? defaultDirection);
+  const [direction, setDirection] = useState<Bill["direction"]>(
+    bill?.direction ?? defaultDirection,
+  );
   const [description, setDescription] = useState(bill?.description ?? "");
-  const [envId, setEnvId] = useState(bill?.environmentId ?? defaultEnvId ?? environments[0]?.id ?? "");
+  const [envId, setEnvId] = useState(
+    bill?.environmentId ?? defaultEnvId ?? environments[0]?.id ?? "",
+  );
   const [dueDate, setDueDate] = useState(bill?.dueDate ?? "");
-  const [month, setMonth] = useState(bill?.referenceMonth.slice(0, 7) ?? defaultMonth);
+  const [month, setMonth] = useState(
+    bill?.referenceMonth.slice(0, 7) ?? defaultMonth,
+  );
   const [monthTouched, setMonthTouched] = useState(Boolean(bill));
   const [status, setStatus] = useState(bill?.status ?? "open");
   // entradas costumam ser mensais (clientes fixos, Pro Creator): já vem marcado
-  const [repeat, setRepeat] = useState(bill ? Boolean(bill.recurringRuleId) : defaultDirection === "receivable");
+  // entradas e faturas de cartão costumam repetir todo mês: já vem marcado
+  const [repeat, setRepeat] = useState(
+    bill ? Boolean(bill.recurringRuleId) : defaultDirection === "receivable" || (defaultDirection === "payable" && defaultKind === "fatura"),
+  );
   const descRef = useRef<HTMLInputElement>(null);
 
   const isEntry = direction === "receivable";
   const cats = isEntry ? incomeCategories : expenseCategories;
-    const otherEnv = environments.find((e) => e.kind === "other") ?? environments.find((e) => e.kind === "personal") ?? environments[0];
+
+  // fatura de cartão lançada à mão: banco + de quem; o nome sai sozinho ("Fatura Nubank · Daniel")
+  const [kind, setKind] = useState<"conta" | "fatura">(
+    bill ? (bill.cardBank ? "fatura" : "conta") : defaultKind,
+  );
+  const [bank, setBank] = useState(bill?.cardBank ?? "");
+  const [otherBank, setOtherBank] = useState(
+    Boolean(
+      bill?.cardBank &&
+      ![...cardBanks.used, ...cardBanks.common].includes(bill.cardBank),
+    ),
+  );
+  const [owner, setOwner] = useState(bill?.cardOwner ?? meId ?? "");
+  const isFatura = !isEntry && kind === "fatura";
+  const firstName = (n: string) => n.trim().split(/\s+/)[0];
+  const ownerName =
+    members.length > 1
+      ? firstName(members.find((m) => m.id === owner)?.name ?? "")
+      : "";
+  const faturaName = bank.trim()
+    ? `Fatura ${bank.trim()}${ownerName ? ` · ${ownerName}` : ""}`
+    : "";
+
+  function chooseKind(k: "conta" | "fatura") {
+    setKind(k);
+    if (!bill) setRepeat(k === "fatura");
+  }
+  const otherEnv =
+    environments.find((e) => e.kind === "other") ??
+    environments.find((e) => e.kind === "personal") ??
+    environments[0];
 
   function pickSource(s: Source | null) {
     if (s) {
@@ -74,7 +126,15 @@ export function BillForm({
       {bill && <input type="hidden" name="id" value={bill.id} />}
       <input type="hidden" name="household_id" value={householdId} />
 
-      {heading && <h1 className="text-xl font-semibold tracking-tight">{isEntry ? "Nova entrada" : "Nova conta a pagar"}</h1>}
+      {heading && (
+        <h1 className="text-xl font-semibold tracking-tight">
+          {isEntry
+            ? "Nova entrada"
+            : isFatura
+              ? "Nova fatura de cartão"
+              : "Nova conta a pagar"}
+        </h1>
+      )}
 
       <div className="grid grid-cols-2 gap-1 rounded-full border border-veil/[0.08] bg-veil/[0.05] p-1">
         {(["receivable", "payable"] as const).map((d) => (
@@ -91,8 +151,9 @@ export function BillForm({
               checked={direction === d}
               onChange={() => {
                 setDirection(d);
-                if (status === "renegotiating" && d === "receivable") setStatus("open");
-                if (!bill) setRepeat(d === "receivable");
+                if (status === "renegotiating" && d === "receivable")
+                  setStatus("open");
+                if (!bill) setRepeat(d === "receivable" || kind === "fatura");
               }}
               className="sr-only"
             />
@@ -101,52 +162,192 @@ export function BillForm({
         ))}
       </div>
 
-      <div>
-        <label htmlFor="description" className={labelClass}>
-          {isEntry ? "De onde vem?" : "Descrição"}
-        </label>
-        {isEntry && incomeSources.length > 0 && (
-          <div className="mb-2.5 flex flex-wrap gap-2">
-            {incomeSources.map((s) => (
-              <button
-                key={s.name}
-                type="button"
-                onClick={() => pickSource(s)}
-                className={`rounded-full border px-3 py-1.5 text-sm transition ${
-                  description.trim().toLowerCase() === s.name.toLowerCase()
-                    ? "border-ink bg-ink text-paper"
-                    : "border-line bg-field text-ink hover:border-muted"
-                }`}
-              >
-                {s.name}
-              </button>
-            ))}
-            <button type="button" onClick={() => pickSource(null)} className="rounded-full border border-dashed border-line px-3 py-1.5 text-sm text-muted hover:text-ink">
-              + Outro cliente
+      {!isEntry && (
+        <div
+          className="grid grid-cols-2 gap-1 rounded-2xl bg-veil/[0.05] p-1"
+          role="group"
+          aria-label="Tipo de conta"
+        >
+          {(["conta", "fatura"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={kind === k}
+              onClick={() => chooseKind(k)}
+              className={`press flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-medium transition ${kind === k ? "bg-veil/[0.12] text-ink" : "text-muted"}`}
+            >
+              {k === "fatura" && (
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="5.5" width="18" height="13" rx="2.5" />
+                  <path d="M3 10h18M7 15h3" />
+                </svg>
+              )}
+              {k === "conta" ? "Conta" : "Fatura de cartão"}
             </button>
-          </div>
-        )}
-        <input
-          ref={descRef}
-          id="description"
-          name="description"
-          required
-          maxLength={120}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder={isEntry ? "Pro Creator, Marketeria, nome do cliente…" : "Ex.: Unimed, cartão Nubank, aluguel…"}
-          className={inputClass}
-        />
-      </div>
+          ))}
+        </div>
+      )}
 
-      <AmountPad name="amount" defaultCents={bill?.amountCents} hint={isEntry ? "entra no mês escolhido abaixo" : "valor da conta"} />
+      {isFatura ? (
+        <div className="space-y-4">
+          <input type="hidden" name="description" value={faturaName} />
+          <input type="hidden" name="card_bank" value={bank.trim()} />
+          <input type="hidden" name="card_owner" value={owner} />
+          <div>
+            <p className={labelClass}>Banco do cartão</p>
+            <div className="flex flex-wrap gap-2">
+              {cardBanks.used.map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => {
+                    setBank(b);
+                    setOtherBank(false);
+                  }}
+                  className={`rounded-full border px-3.5 py-2 text-sm transition ${!otherBank && bank === b ? "border-ink bg-ink text-paper" : "border-line bg-field text-ink"}`}
+                >
+                  {b}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setOtherBank(true);
+                  setBank("");
+                }}
+                className={`rounded-full border px-3.5 py-2 text-sm transition ${otherBank ? "border-ink bg-ink text-paper" : "border-dashed border-line text-muted"}`}
+              >
+                {cardBanks.used.length ? "Outro banco" : "Escolher banco"}
+              </button>
+            </div>
+            {otherBank && (
+              <>
+                <input
+                  autoFocus
+                  list="bancos"
+                  value={bank}
+                  maxLength={40}
+                  onChange={(e) => setBank(e.target.value)}
+                  placeholder="Nome do banco (ex.: Itaú)"
+                  aria-label="Nome do banco"
+                  className={`${inputClass} mt-2.5`}
+                />
+                <datalist id="bancos">
+                  {cardBanks.common.map((b) => (
+                    <option key={b} value={b} />
+                  ))}
+                </datalist>
+              </>
+            )}
+          </div>
+          {members.length > 1 && (
+            <div>
+              <p className={labelClass}>De quem é o cartão</p>
+              <div className="flex flex-wrap gap-2">
+                {members.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setOwner(m.id)}
+                    className={`rounded-full border px-3.5 py-2 text-sm transition ${owner === m.id ? "border-ink bg-ink text-paper" : "border-line bg-field text-ink"}`}
+                  >
+                    {firstName(m.name)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {faturaName && (
+            <p className="text-xs text-muted">
+              Vai aparecer como{" "}
+              <span className="font-medium text-soft">{faturaName}</span>
+            </p>
+          )}
+        </div>
+      ) : (
+        <div>
+          <label htmlFor="description" className={labelClass}>
+            {isEntry ? "De onde vem?" : "Descrição"}
+          </label>
+          {isEntry && incomeSources.length > 0 && (
+            <div className="mb-2.5 flex flex-wrap gap-2">
+              {incomeSources.map((s) => (
+                <button
+                  key={s.name}
+                  type="button"
+                  onClick={() => pickSource(s)}
+                  className={`rounded-full border px-3 py-1.5 text-sm transition ${
+                    description.trim().toLowerCase() === s.name.toLowerCase()
+                      ? "border-ink bg-ink text-paper"
+                      : "border-line bg-field text-ink hover:border-muted"
+                  }`}
+                >
+                  {s.name}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => pickSource(null)}
+                className="rounded-full border border-dashed border-line px-3 py-1.5 text-sm text-muted hover:text-ink"
+              >
+                + Outro cliente
+              </button>
+            </div>
+          )}
+          <input
+            ref={descRef}
+            id="description"
+            name="description"
+            required
+            maxLength={120}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder={
+              isEntry
+                ? "Pro Creator, Marketeria, nome do cliente…"
+                : "Ex.: Unimed, aluguel, escola…"
+            }
+            className={inputClass}
+          />
+        </div>
+      )}
+
+      <AmountPad
+        name="amount"
+        defaultCents={bill?.amountCents}
+        hint={
+          isEntry
+            ? "entra no mês escolhido abaixo"
+            : isFatura
+              ? "valor da fatura (pode deixar vazio)"
+              : "valor da conta"
+        }
+      />
 
       <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
         <div>
           <label htmlFor="due_date" className={labelClass}>
-            {isEntry ? "Data que entra" : "Vencimento"} <span className="font-normal text-muted">(opcional)</span>
+            {isEntry ? "Data que entra" : "Vencimento"}{" "}
+            <span className="font-normal text-muted">(opcional)</span>
           </label>
-          <input id="due_date" name="due_date" type="date" value={dueDate} onChange={(e) => changeDate(e.target.value)} className={inputClass} />
+          <input
+            id="due_date"
+            name="due_date"
+            type="date"
+            value={dueDate}
+            onChange={(e) => changeDate(e.target.value)}
+            className={inputClass}
+          />
         </div>
         <div>
           <label htmlFor="reference_month" className={labelClass}>
@@ -169,8 +370,16 @@ export function BillForm({
 
       {isEntry ? (
         <>
-          <input type="hidden" name="status" value={status === "renegotiating" ? "open" : status} />
-          <input type="hidden" name="category_id" value={bill?.categoryId ?? ""} />
+          <input
+            type="hidden"
+            name="status"
+            value={status === "renegotiating" ? "open" : status}
+          />
+          <input
+            type="hidden"
+            name="category_id"
+            value={bill?.categoryId ?? ""}
+          />
         </>
       ) : (
         <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
@@ -178,7 +387,12 @@ export function BillForm({
             <label htmlFor="category_id" className={labelClass}>
               Categoria
             </label>
-            <select id="category_id" name="category_id" defaultValue={bill?.categoryId ?? ""} className={inputClass}>
+            <select
+              id="category_id"
+              name="category_id"
+              defaultValue={bill?.categoryId ?? ""}
+              className={inputClass}
+            >
               <option value="">Sem categoria</option>
               {cats.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -191,7 +405,13 @@ export function BillForm({
             <label htmlFor="status" className={labelClass}>
               Situação
             </label>
-            <select id="status" name="status" value={status} onChange={(e) => setStatus(e.target.value as Bill["status"])} className={inputClass}>
+            <select
+              id="status"
+              name="status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value as Bill["status"])}
+              className={inputClass}
+            >
               <option value="open">Pendente</option>
               <option value="paid">Pago</option>
               <option value="renegotiating">Renegociar</option>
@@ -205,7 +425,13 @@ export function BillForm({
         <label htmlFor="environment_id" className={labelClass}>
           Ambiente
         </label>
-        <select id="environment_id" name="environment_id" value={envId} onChange={(e) => setEnvId(e.target.value)} className={inputClass}>
+        <select
+          id="environment_id"
+          name="environment_id"
+          value={envId}
+          onChange={(e) => setEnvId(e.target.value)}
+          className={inputClass}
+        >
           {environments.map((e) => (
             <option key={e.id} value={e.id}>
               {e.name}
@@ -214,15 +440,30 @@ export function BillForm({
         </select>
       </div>
 
-      {!isEntry && (
+      {!isEntry && !isFatura && (
         <fieldset>
           <legend className={labelClass}>
-            Parcelamento <span className="font-normal text-muted">(opcional)</span>
+            Parcelamento{" "}
+            <span className="font-normal text-muted">(opcional)</span>
           </legend>
           <div className="flex items-center gap-2">
-            <input name="installment_number" type="number" min={1} defaultValue={bill?.installmentNumber ?? ""} placeholder="Parcela" className={`${inputClass} w-28`} />
+            <input
+              name="installment_number"
+              type="number"
+              min={1}
+              defaultValue={bill?.installmentNumber ?? ""}
+              placeholder="Parcela"
+              className={`${inputClass} w-28`}
+            />
             <span className="text-muted">de</span>
-            <input name="installment_total" type="number" min={1} defaultValue={bill?.installmentTotal ?? ""} placeholder="Total" className={`${inputClass} w-28`} />
+            <input
+              name="installment_total"
+              type="number"
+              min={1}
+              defaultValue={bill?.installmentTotal ?? ""}
+              placeholder="Total"
+              className={`${inputClass} w-28`}
+            />
           </div>
         </fieldset>
       )}
@@ -231,23 +472,56 @@ export function BillForm({
         <label htmlFor="notes" className={labelClass}>
           Observação <span className="font-normal text-muted">(opcional)</span>
         </label>
-        <textarea id="notes" name="notes" rows={2} maxLength={500} defaultValue={bill?.notes ?? ""} className={inputClass} />
+        <textarea
+          id="notes"
+          name="notes"
+          rows={2}
+          maxLength={500}
+          defaultValue={bill?.notes ?? ""}
+          className={inputClass}
+        />
       </div>
 
       <label className="flex items-start gap-3 rounded-xl border border-line bg-field px-3.5 py-3">
         {bill && <input type="hidden" name="repeat_present" value="1" />}
-        <input type="checkbox" name="repeat" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand" />
+        <input
+          type="checkbox"
+          name="repeat"
+          checked={repeat}
+          onChange={(e) => setRepeat(e.target.checked)}
+          className="mt-0.5 h-4 w-4 accent-brand"
+        />
         <span className="text-sm">
-          <span className="font-medium">{isEntry ? "Entra todo mês" : "Repetir todo mês"}</span>
+          <span className="font-medium">
+            {isEntry
+              ? "Entra todo mês"
+              : isFatura
+                ? "Fatura todo mês"
+                : "Repetir todo mês"}
+          </span>
           <span className="block text-muted">
-            {isEntry ? "Cliente fixo ou retirada mensal: aparece sozinha nos próximos meses." : "Cria a mesma conta nos próximos meses."} Com valor vazio, fica
-            como valor variável.
+            {isEntry
+              ? "Cliente fixo ou retirada mensal: aparece sozinha nos próximos meses. Com valor vazio, fica como valor variável."
+              : isFatura
+                ? "A fatura do próximo mês aparece sozinha, no mesmo dia e sem valor, para você preencher."
+                : "Cria a mesma conta nos próximos meses. Com valor vazio, fica como valor variável."}
           </span>
         </span>
       </label>
 
-      <FormMessage error={state.error} success={state.savedAt ? "Salvo!" : null} />
-      <SubmitButton className="w-full">{bill ? "Salvar alterações" : isEntry ? "Salvar entrada" : "Salvar conta"}</SubmitButton>
+      <FormMessage
+        error={state.error}
+        success={state.savedAt ? "Salvo!" : null}
+      />
+      <SubmitButton className="w-full">
+        {bill
+          ? "Salvar alterações"
+          : isEntry
+            ? "Salvar entrada"
+            : isFatura
+              ? "Salvar fatura"
+              : "Salvar conta"}
+      </SubmitButton>
     </form>
   );
 }

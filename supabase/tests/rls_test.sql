@@ -280,3 +280,24 @@ end $$;
 select pg_temp.expect_error($q$ select public.confirm_bank_payment((select bill from alvo_pag), (select tx from alvo_pag)) $q$, 'bill_not_open');
 reset role;
 \echo 'OK: pagamentos vistos no banco confirmam com data do banco e ficam no espaço'
+
+-- fatura que repete: nasce no mês seguinte sem valor; recorrência comum sem valor continua sem gerar
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+insert into public.recurring_rules (household_id, environment_id, direction, description, amount_cents, day_of_month, starts_on, created_by, card_bank, card_owner)
+select e.household_id, e.id, 'payable', 'Fatura Banco Teste · Ana', null, 17, '2027-01-01', '00000000-0000-0000-0000-00000000000a', 'Banco Teste', '00000000-0000-0000-0000-00000000000a'
+from public.environments e where e.id = (select id from env_a);
+insert into public.recurring_rules (household_id, environment_id, direction, description, amount_cents, day_of_month, starts_on, created_by)
+select e.household_id, e.id, 'payable', 'Variável qualquer', null, 5, '2027-01-01', '00000000-0000-0000-0000-00000000000a'
+from public.environments e where e.id = (select id from env_a);
+select public.generate_recurring_bills('2027-01-01');
+select public.generate_recurring_bills('2027-01-01');
+do $$ begin
+  assert (select count(*) from public.bills where description = 'Fatura Banco Teste · Ana' and reference_month = '2027-01-01') = 1, 'FALHOU: fatura não repetiu (ou duplicou)';
+  assert (select amount_cents is null and due_date = '2027-01-17' and card_bank = 'Banco Teste' from public.bills where description = 'Fatura Banco Teste · Ana'), 'FALHOU: fatura deve nascer sem valor, no dia, com o banco';
+  assert (select count(*) from public.bills where description = 'Variável qualquer') = 0, 'FALHOU: recorrência comum sem valor não deve gerar';
+end $$;
+reset role;
+delete from public.bills where description in ('Fatura Banco Teste · Ana', 'Variável qualquer');
+delete from public.recurring_rules where description in ('Fatura Banco Teste · Ana', 'Variável qualquer');
+\echo 'OK: faturas repetem sem valor e sem duplicar'

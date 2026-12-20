@@ -80,7 +80,11 @@ export async function saveBill(_prev: ActionState, formData: FormData): Promise<
   const instT = Number(formData.get("installment_total")) || null;
   const notes = String(formData.get("notes") ?? "").trim() || null;
   const repeat = formData.get("repeat") === "on";
+  const isFatura = formData.has("card_bank") && direction === "payable";
+  const cardBank = isFatura ? String(formData.get("card_bank") ?? "").trim().slice(0, 40) || null : null;
+  let cardOwner = isFatura ? String(formData.get("card_owner") ?? "") || null : null;
 
+  if (isFatura && !cardBank) return { error: "Escolha o banco do cartão." };
   if (!description) return { error: "Descreva a conta." };
   const amount = amountRaw ? parseBRL(amountRaw) : null;
   if (amountRaw && amount === null) return { error: "Valor inválido. Ex.: 238,03 (ou deixe vazio se ainda não sabe)" };
@@ -92,6 +96,11 @@ export async function saveBill(_prev: ActionState, formData: FormData): Promise<
   }
 
   const supabase = await createClient();
+  if (cardOwner) {
+    // dono do cartão precisa ser alguém do espaço
+    const { data: member } = await supabase.from("household_members").select("user_id").eq("household_id", householdId).eq("user_id", cardOwner).maybeSingle();
+    if (!member) cardOwner = null;
+  }
   const fields = {
     direction,
     description: description.slice(0, 120),
@@ -101,9 +110,11 @@ export async function saveBill(_prev: ActionState, formData: FormData): Promise<
     due_date: dueDate,
     reference_month: referenceMonth,
     status,
-    installment_number: instN,
-    installment_total: instT,
+    installment_number: isFatura ? null : instN,
+    installment_total: isFatura ? null : instT,
     notes: notes?.slice(0, 500) ?? null,
+    card_bank: cardBank,
+    card_owner: cardOwner,
   };
 
   if (id) {
@@ -122,6 +133,8 @@ export async function saveBill(_prev: ActionState, formData: FormData): Promise<
         referenceMonth,
         userId: user.id,
         repeat,
+        cardBank,
+        cardOwner,
       });
       if (err) return { error: friendly(err) };
     }
@@ -143,6 +156,8 @@ export async function saveBill(_prev: ActionState, formData: FormData): Promise<
         day_of_month: dueDate ? Number(dueDate.slice(8, 10)) : null,
         starts_on: referenceMonth,
         created_by: user.id,
+        card_bank: cardBank,
+        card_owner: cardOwner,
       })
       .select("id")
       .single();
@@ -186,6 +201,8 @@ async function syncRepeat(
     referenceMonth: string;
     userId: string;
     repeat: boolean;
+    cardBank?: string | null;
+    cardOwner?: string | null;
   },
 ): Promise<string | null> {
   const { data: cur } = await supabase.from("bills").select("recurring_rule_id").eq("id", r.billId).maybeSingle();
@@ -216,6 +233,8 @@ async function syncRepeat(
       day_of_month: day,
       starts_on: next,
       created_by: r.userId,
+      card_bank: r.cardBank ?? null,
+      card_owner: r.cardOwner ?? null,
     });
     return error?.message ?? null;
   }
@@ -224,7 +243,15 @@ async function syncRepeat(
       .from("recurring_rules")
       .update(
         r.repeat
-          ? { active: true, description: r.description, environment_id: r.environmentId, amount_cents: r.amount, day_of_month: day }
+          ? {
+              active: true,
+              description: r.description,
+              environment_id: r.environmentId,
+              amount_cents: r.amount,
+              day_of_month: day,
+              card_bank: r.cardBank ?? null,
+              card_owner: r.cardOwner ?? null,
+            }
           : { active: false },
       )
       .eq("id", ruleId);

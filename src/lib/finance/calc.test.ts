@@ -3,6 +3,7 @@ import {
   type Bill,
   type BusinessEntry,
   daysInclusive,
+  isCardBill,
   environmentBalance,
   futureInstallments,
   goalProgress,
@@ -152,5 +153,20 @@ describe("metas e projeção", () => {
       ["2027-01-01", "11/12"],
       ["2027-02-01", "12/12"],
     ]);
+  });
+});
+
+describe("isCardBill", () => {
+  const b = (description: string, cardBank: string | null = null, direction: "payable" | "receivable" = "payable") => ({ description, cardBank, direction });
+  it("fatura marcada ou nos nomes que já existem", () => {
+    expect(isCardBill(b("Qualquer", "Nubank"))).toBe(true);
+    expect(isCardBill(b("F01 Nubank"))).toBe(true);
+    expect(isCardBill(b("F06 Itaú Amor"))).toBe(true);
+    expect(isCardBill(b("Fatura Sicredi · Adriele"))).toBe(true);
+  });
+  it("o resto não é fatura", () => {
+    expect(isCardBill(b("Financiamento"))).toBe(false);
+    expect(isCardBill(b("Farmácia"))).toBe(false);
+    expect(isCardBill(b("Fatura Nubank", null, "receivable"))).toBe(false);
   });
 });

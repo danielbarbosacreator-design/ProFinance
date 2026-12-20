@@ -69,10 +69,12 @@ type BillRow = {
   notes: string | null;
   bill_payments: { amount_cents: number }[];
   recurring_rule_id: string | null;
+  card_bank: string | null;
+  card_owner: string | null;
 };
 
 const BILL_COLUMNS =
-  "id, environment_id, direction, description, category_id, categories(name), amount_cents, reference_month, due_date, status, installment_number, installment_total, notes, recurring_rule_id, bill_payments(amount_cents)";
+  "id, environment_id, direction, description, category_id, categories(name), amount_cents, reference_month, due_date, status, installment_number, installment_total, notes, recurring_rule_id, card_bank, card_owner, bill_payments(amount_cents)";
 
 function mapBill(b: BillRow): Bill {
   return {
@@ -91,7 +93,33 @@ function mapBill(b: BillRow): Bill {
     notes: b.notes,
     paidCents: (b.bill_payments ?? []).reduce((s, p) => s + Number(p.amount_cents), 0),
     recurringRuleId: b.recurring_rule_id,
+    cardBank: b.card_bank,
+    cardOwner: b.card_owner,
   };
+}
+
+const COMMON_BANKS = ["Nubank", "Itaú", "Bradesco", "Santander", "Sicredi", "Sicoob", "Inter", "C6", "Caixa", "Banco do Brasil", "Mercado Pago", "PicPay"];
+
+/** Bancos para escolher na fatura: os que já foram usados primeiro (inclui nomes antigos tipo "F01 Nubank"). */
+export async function getCardBanks(): Promise<{ used: string[]; common: string[] }> {
+  const supabase = await createClient();
+  const [{ data: marked }, { data: named }] = await Promise.all([
+    supabase.from("bills").select("card_bank").not("card_bank", "is", null).limit(500),
+    supabase.from("bills").select("description").eq("direction", "payable").ilike("description", "f%").limit(500),
+  ]);
+  const count = new Map<string, number>();
+  const add = (name: string) => {
+    const known = COMMON_BANKS.find((b) => b.toLowerCase() === name.toLowerCase());
+    const n = known ?? name;
+    count.set(n, (count.get(n) ?? 0) + 1);
+  };
+  for (const r of marked ?? []) if (r.card_bank) add(r.card_bank);
+  for (const r of named ?? []) {
+    const m = r.description.trim().match(/^f\d{1,2}\s+(\S+)/i);
+    if (m) add(m[1]);
+  }
+  const used = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n).slice(0, 8);
+  return { used, common: COMMON_BANKS.filter((b) => !used.includes(b)) };
 }
 
 /** Contas do mês de competência (inclui as sem data daquele mês). */

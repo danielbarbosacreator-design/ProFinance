@@ -10,7 +10,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { LinkPending } from "@/components/link-pending";
 import { getPaymentSuggestions } from "@/lib/finance/match-data";
 import { PageTransition } from "@/components/motion/page-transition";
-import { isOverdue, remainingCents, type Bill } from "@/lib/finance/calc";
+import { isCardBill, isOverdue, remainingCents, type Bill } from "@/lib/finance/calc";
 import { getBillsForMonth, getBusinessEntries, getOpenBills, loadContext, monthRange } from "@/lib/finance/data";
 import { monthSummary } from "@/lib/finance/overview";
 import { monthLabel, shortDate } from "@/lib/dates";
@@ -110,11 +110,14 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
 
   const s = monthSummary(monthBills, monthEntries);
   const upToMonth = openBills.filter((b) => b.referenceMonth <= month);
-  const toPay = upToMonth.filter((b) => b.direction === "payable").sort(byUrgency(today));
+  // faturas de cartão ficam fixadas no topo; dentro de cada grupo, a ordem de urgência
+  const cardFirst = (a: Bill, b: Bill) => Number(isCardBill(b)) - Number(isCardBill(a));
+  const urgency = byUrgency(today);
+  const toPay = upToMonth.filter((b) => b.direction === "payable").sort((a, b) => cardFirst(a, b) || urgency(a, b));
   const entries = monthBills
     .filter((b) => b.direction === "receivable" && b.status !== "canceled")
     .sort((a, b) => (b.amountCents ?? 0) - (a.amountCents ?? 0));
-  const paid = monthBills.filter((b) => b.direction === "payable" && b.status === "paid");
+  const paid = monthBills.filter((b) => b.direction === "payable" && b.status === "paid").sort(cardFirst);
   const lateCount = toPay.filter((b) => isOverdue(b, today)).length;
   const soonCount = toPay.length - lateCount;
   const { weeks, outside } = weeksOf(month, toPay, today);
@@ -392,22 +395,14 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
           }
           pending={
             toPay.length ? (
-              <ul className="stagger space-y-2">
-                {toPay.map((b) => (
-                  <BillItem key={b.id} bill={b} today={today} />
-                ))}
-              </ul>
+              <GroupedBills bills={toPay} today={today} />
             ) : (
               <p className="rounded-[20px] border border-veil/[0.07] py-8 text-center text-sm text-muted">Nenhuma conta pendente.</p>
             )
           }
           paid={
             paid.length ? (
-              <ul className="stagger space-y-2">
-                {paid.map((b) => (
-                  <BillItem key={b.id} bill={b} today={today} />
-                ))}
-              </ul>
+              <GroupedBills bills={paid} today={today} />
             ) : (
               <p className="rounded-[20px] border border-veil/[0.07] py-8 text-center text-sm text-muted">Nenhuma conta paga neste mês.</p>
             )
@@ -422,5 +417,25 @@ async function Home({ searchParams }: { searchParams: PageProps<"/painel">["sear
         </Link>
       </section>
     </div>
+  );
+}
+
+/** Faturas de cartão primeiro (fixadas), depois as outras contas. Títulos só quando há os dois grupos. */
+function GroupedBills({ bills, today }: { bills: Bill[]; today: string }) {
+  const cards = bills.filter(isCardBill);
+  const rest = bills.filter((b) => !isCardBill(b));
+  const both = cards.length > 0 && rest.length > 0;
+  const head = (t: string) => <li className="px-1 pt-1 text-[12px] font-semibold uppercase tracking-wider text-muted">{t}</li>;
+  return (
+    <ul className="stagger space-y-2">
+      {both && head(cards.length === 1 ? "Fatura de cartão" : "Faturas de cartão")}
+      {cards.map((b) => (
+        <BillItem key={b.id} bill={b} today={today} />
+      ))}
+      {both && head("Outras contas")}
+      {rest.map((b) => (
+        <BillItem key={b.id} bill={b} today={today} />
+      ))}
+    </ul>
   );
 }
