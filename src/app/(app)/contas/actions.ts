@@ -4,7 +4,6 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/data";
-import { sameBank } from "@/lib/finance/bank-colors";
 import { parseBRL } from "@/lib/money";
 import { todayISO } from "@/lib/dates";
 
@@ -176,31 +175,6 @@ export async function saveBill(
     }
     refresh();
     return { savedAt: Date.now() };
-  }
-
-  // Fatura de um cartão cadastrado em Cartões: vai para o cartão (uma conta por cartão e mês, sem duplicar).
-  if (isFatura && cardBank && amount !== null && dueDate) {
-    const { data: cards } = await supabase
-      .from("bank_accounts")
-      .select("id, institution, owner_id")
-      .eq("kind", "credit");
-    const matches = (cards ?? []).filter(
-      (c) =>
-        sameBank(String(c.institution), cardBank) &&
-        (!cardOwner || c.owner_id === cardOwner),
-    );
-    if (matches.length === 1) {
-      const { error } = await supabase.rpc("save_card_bill", {
-        p_card: matches[0].id,
-        p_amount_cents: amount,
-        p_due: dueDate,
-        p_free_cents: null,
-        p_description: fields.description,
-        p_merge: null,
-      });
-      if (error) return { error: friendly(error.message) };
-      redirect(`/painel?mes=${dueDate.slice(0, 7)}`);
-    }
   }
 
   let ruleId: string | null = null;

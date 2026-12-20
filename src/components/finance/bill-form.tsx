@@ -34,7 +34,6 @@ export function BillForm({
   cardBanks = { used: [], common: [] },
   members = [],
   meId,
-  defaultKind = "conta",
 }: {
   householdId: string;
   environments: Environment[];
@@ -49,7 +48,6 @@ export function BillForm({
   cardBanks?: { used: string[]; common: string[] };
   members?: { id: string; name: string }[];
   meId?: string;
-  defaultKind?: "conta" | "fatura";
 }) {
   const [state, action] = useActionState<ActionState, FormData>(saveBill, {});
   const [direction, setDirection] = useState<Bill["direction"]>(
@@ -68,22 +66,16 @@ export function BillForm({
   const [monthTouched, setMonthTouched] = useState(Boolean(bill));
   const [status, setStatus] = useState(bill?.status ?? "open");
   // entradas costumam ser mensais (clientes fixos, Pro Creator): já vem marcado
-  // entradas e faturas de cartão costumam repetir todo mês: já vem marcado
   const [repeat, setRepeat] = useState(
-    bill
-      ? Boolean(bill.recurringRuleId)
-      : defaultDirection === "receivable" ||
-          (defaultDirection === "payable" && defaultKind === "fatura"),
+    bill ? Boolean(bill.recurringRuleId) : defaultDirection === "receivable",
   );
   const descRef = useRef<HTMLInputElement>(null);
 
   const isEntry = direction === "receivable";
   const cats = isEntry ? incomeCategories : expenseCategories;
 
-  // fatura de cartão lançada à mão: banco + de quem; o nome sai sozinho ("Fatura Nubank · Daniel")
-  const [kind, setKind] = useState<"conta" | "fatura">(
-    bill ? (bill.cardBank ? "fatura" : "conta") : defaultKind,
-  );
+  // Fatura de cartão entra só por Cartões; aqui só se edita uma fatura que já existe.
+  const kind: "conta" | "fatura" = bill?.cardBank ? "fatura" : "conta";
   const [bank, setBank] = useState(bill?.cardBank ?? "");
   const [owner, setOwner] = useState(bill?.cardOwner ?? meId ?? "");
   const isFatura = !isEntry && kind === "fatura";
@@ -96,10 +88,6 @@ export function BillForm({
     ? `Fatura ${bank.trim()}${ownerName ? ` · ${ownerName}` : ""}`
     : "";
 
-  function chooseKind(k: "conta" | "fatura") {
-    setKind(k);
-    if (!bill) setRepeat(k === "fatura");
-  }
   const otherEnv =
     environments.find((e) => e.kind === "other") ??
     environments.find((e) => e.kind === "personal") ??
@@ -161,42 +149,6 @@ export function BillForm({
           </label>
         ))}
       </div>
-
-      {!isEntry && (
-        <div
-          className="grid grid-cols-2 gap-1 rounded-2xl bg-veil/[0.05] p-1"
-          role="group"
-          aria-label="Tipo de conta"
-        >
-          {(["conta", "fatura"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={kind === k}
-              onClick={() => chooseKind(k)}
-              className={`press flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-medium transition ${kind === k ? "bg-veil/[0.12] text-ink" : "text-muted"}`}
-            >
-              {k === "fatura" && (
-                <svg
-                  width="15"
-                  height="15"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="3" y="5.5" width="18" height="13" rx="2.5" />
-                  <path d="M3 10h18M7 15h3" />
-                </svg>
-              )}
-              {k === "conta" ? "Conta" : "Fatura de cartão"}
-            </button>
-          ))}
-        </div>
-      )}
 
       {isFatura ? (
         <div className="space-y-4">
