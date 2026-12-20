@@ -153,6 +153,17 @@ async function Home({
   const paid = monthBills
     .filter((b) => b.direction === "payable" && b.status === "paid")
     .sort(cardFirst);
+  // Faturas de cartão já informadas para o mês seguinte: aparecem como prévia, fora do total deste mês.
+  const nextYm = shiftMonth(month, 1);
+  const nextCards = openBills
+    .filter(
+      (b) =>
+        isCardBill(b) &&
+        b.referenceMonth.slice(0, 7) === nextYm &&
+        b.status !== "paid" &&
+        b.status !== "canceled",
+    )
+    .sort((a, b) => ((a.dueDate ?? "9") < (b.dueDate ?? "9") ? -1 : 1));
   const lateCount = toPay.filter((b) => isOverdue(b, today)).length;
   const soonCount = toPay.length - lateCount;
   const { weeks, outside } = weeksOf(month, toPay, today);
@@ -657,8 +668,12 @@ async function Home({
             </div>
           }
           pending={
-            toPay.length ? (
-              <GroupedBills bills={toPay} today={today} />
+            toPay.length || nextCards.length ? (
+              <GroupedBills
+                bills={toPay}
+                today={today}
+                next={{ ym: nextYm, bills: nextCards }}
+              />
             ) : (
               <p className="rounded-[20px] border border-veil/[0.07] py-8 text-center text-sm text-muted">
                 Nenhuma conta pendente.
@@ -688,10 +703,20 @@ async function Home({
 }
 
 /** Faturas de cartão primeiro (fixadas), depois as outras contas. Títulos só quando há os dois grupos. */
-function GroupedBills({ bills, today }: { bills: Bill[]; today: string }) {
+function GroupedBills({
+  bills,
+  today,
+  next,
+}: {
+  bills: Bill[];
+  today: string;
+  /** Faturas de cartão do mês seguinte (só prévia: não entram no total deste mês). */
+  next?: { ym: string; bills: Bill[] };
+}) {
   const cards = bills.filter(isCardBill);
   const rest = bills.filter((b) => !isCardBill(b));
-  const both = cards.length > 0 && rest.length > 0;
+  const ahead = next?.bills ?? [];
+  const both = (cards.length > 0 || ahead.length > 0) && rest.length > 0;
   const head = (t: string) => (
     <li className="px-1 pt-1 text-[12px] font-semibold uppercase tracking-wider text-muted">
       {t}
@@ -704,6 +729,42 @@ function GroupedBills({ bills, today }: { bills: Bill[]; today: string }) {
       {cards.map((b) => (
         <BillItem key={b.id} bill={b} today={today} />
       ))}
+      {next && ahead.length > 0 && (
+        <li>
+          <Link
+            href={`/painel?mes=${next.ym}`}
+            className="press block rounded-[20px] border border-dashed border-veil/[0.12] px-4 py-3"
+          >
+            <span className="flex items-center justify-between gap-3 text-xs text-muted">
+              <span>
+                Em {monthLabel(`${next.ym}-01`)} · não entra no total deste mês
+              </span>
+              <span aria-hidden="true">›</span>
+            </span>
+            {ahead.map((b) => (
+              <span
+                key={b.id}
+                className="mt-1.5 flex items-center justify-between gap-3 text-[15px]"
+              >
+                <span className="min-w-0 truncate">
+                  {b.cardBank ?? b.description}
+                  {b.dueDate && (
+                    <span className="text-muted">
+                      {" "}
+                      · vence {shortDate(b.dueDate)}
+                    </span>
+                  )}
+                </span>
+                <span className="money shrink-0 font-semibold">
+                  {b.amountCents === null
+                    ? "a informar"
+                    : formatBRL(b.amountCents)}
+                </span>
+              </span>
+            ))}
+          </Link>
+        </li>
+      )}
       {both && head("Outras contas")}
       {rest.map((b) => (
         <BillItem key={b.id} bill={b} today={today} />
