@@ -668,10 +668,11 @@ async function Home({
             </div>
           }
           pending={
-            toPay.length || nextCards.length ? (
+            toPay.length || nextCards.length || paid.some(isCardBill) ? (
               <GroupedBills
                 bills={toPay}
                 today={today}
+                pinnedPaid={paid.filter(isCardBill)}
                 next={{ ym: nextYm, bills: nextCards }}
               />
             ) : (
@@ -706,14 +707,17 @@ async function Home({
 function GroupedBills({
   bills,
   today,
+  pinnedPaid = [],
   next,
 }: {
   bills: Bill[];
   today: string;
+  /** Faturas de cartão já pagas no mês: ficam fixadas junto das outras (não contam como pendentes). */
+  pinnedPaid?: Bill[];
   /** Faturas de cartão do mês seguinte (só prévia: não entram no total deste mês). */
   next?: { ym: string; bills: Bill[] };
 }) {
-  const cards = bills.filter(isCardBill);
+  const cards = [...bills.filter(isCardBill), ...pinnedPaid];
   const rest = bills.filter((b) => !isCardBill(b));
   const ahead = next?.bills ?? [];
   const both = (cards.length > 0 || ahead.length > 0) && rest.length > 0;
