@@ -22,6 +22,8 @@ export type BankAccount = {
   environmentId: string | null;
   /** Quando o limite livre foi informado (muda a cada compra; a fatura tem data própria). */
   limitAt: string | null;
+  /** Conta: a pessoa pode esconder o saldo (some do cartão e do total; prints não salvam o saldo). */
+  showBalance: boolean;
   updatedAt: string;
 };
 
@@ -68,7 +70,10 @@ export function bankSummary(accounts: BankAccount[]) {
   return {
     banks,
     cards,
-    cashCents: sum(banks.map((b) => b.balanceCents)),
+    // Saldo escondido pela pessoa não entra no total.
+    cashCents: sum(
+      banks.filter((b) => b.showBalance).map((b) => b.balanceCents),
+    ),
     freeLimitCents: sum(
       cards.map((c) =>
         c.availableLimitCents === null
@@ -76,7 +81,7 @@ export function bankSummary(accounts: BankAccount[]) {
           : Math.max(c.availableLimitCents, 0),
       ),
     ),
-    hasCash: banks.some((b) => b.balanceCents !== null),
+    hasCash: banks.some((b) => b.showBalance && b.balanceCents !== null),
     hasLimit: cards.some((c) => c.availableLimitCents !== null),
   };
 }

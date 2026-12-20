@@ -27,6 +27,7 @@ type Existing = {
   institution: string;
   ownerId: string;
   dueDay: number | null;
+  showBalance: boolean;
 };
 
 /**
@@ -238,9 +239,9 @@ export function PrintFlow({
         Array.from({ length: aiOff.current ? 1 : 3 }, () => worker()),
       );
       const reads = results.flat();
-      const all = mergeReads(reads, today).map((r) =>
-        fillDue(r, find("credit", r.bank)?.dueDay ?? null, today),
-      );
+      const all = mergeReads(reads, today)
+        .map((r) => fillDue(r, find("credit", r.bank)?.dueDay ?? null, today))
+        .map((r) => hideBalance(r));
       setQueue(all.length > 1 ? all : []);
       setPos(0);
       setSaved([]);
@@ -250,6 +251,20 @@ export function PrintFlow({
       setStep("check");
       if (fileRef.current) fileRef.current.value = "";
     }
+  }
+
+  /** Saldo escondido pela pessoa em Cartões: o print não traz o saldo dessa conta. */
+  function hideBalance(r: PrintRead): PrintRead {
+    if (!r.balance || find("bank", r.bank)?.showBalance !== false) return r;
+    const note = `O saldo da conta ${r.bank} está escondido e não vai ser salvo.`;
+    return r.kind === "bank"
+      ? { ...r, balance: "", note: { ok: false, text: note } }
+      : {
+          ...r,
+          kind: "credit",
+          balance: "",
+          note: { ok: r.note.ok, text: `${r.note.text} ${note}`.trim() },
+        };
   }
 
   /** Vários prints: guarda o que salvou e passa para o próximo (ou para o resumo). */

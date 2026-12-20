@@ -36,6 +36,7 @@ const base: BankAccount = {
   dueDay: null,
   environmentId: null,
   limitAt: null,
+  showBalance: true,
   closeDay: 10,
   updatedAt: "2026-12-19T10:00:00Z",
 };

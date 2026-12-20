@@ -70,6 +70,7 @@ async function Print({
           institution: a.institution,
           ownerId: a.ownerId,
           dueDay: a.dueDay,
+          showBalance: a.showBalance,
         }))}
         startManual={manual}
         startKind={sp.tipo === "conta" ? "bank" : "credit"}

@@ -215,7 +215,7 @@ export async function saveFromPrint(
   const supabase = await createClient();
   const { data: existing } = await supabase
     .from("bank_accounts")
-    .select("id, kind, institution, owner_id");
+    .select("id, kind, institution, owner_id, show_balance");
   const find = (k: "credit" | "bank") =>
     (existing ?? []).find(
       (a) =>
@@ -249,7 +249,13 @@ export async function saveFromPrint(
 
   // Saldo da conta (só conta, ou conta junto com o cartão).
   let savedBalance = false;
-  if (kind === "bank" || (both && text(formData, "balance"))) {
+  // Saldo escondido pela pessoa: o print não salva (ela pode mostrar de novo em Cartões).
+  if (find("bank")?.show_balance === false) {
+    if (kind === "bank")
+      return fail(
+        "O saldo dessa conta está escondido. Para salvar, ligue “Mostrar saldo da conta” em Cartões.",
+      );
+  } else if (kind === "bank" || (both && text(formData, "balance"))) {
     const balance = money(text(formData, "balance"));
     if (balance === "bad" || balance === null)
       return fail("Informe o saldo da conta.");
@@ -372,4 +378,20 @@ export async function saveFromPrint(
     savedBalance ? "/cartoes?ok=print" : `/cartoes/${cardId}?ok=fatura`,
     `Fatura ${institution}${also} salvos`,
   );
+}
+
+/** Mostra ou esconde o saldo de uma conta (fica no cartão do banco e no total, ou some dos dois). Nada é apagado. */
+export async function setShowBalance(
+  accountId: string,
+  show: boolean,
+): Promise<void> {
+  await requireUser();
+  if (!isUuid(accountId)) return;
+  const supabase = await createClient();
+  await supabase
+    .from("bank_accounts")
+    .update({ show_balance: show, updated_at: new Date().toISOString() })
+    .eq("id", accountId)
+    .eq("kind", "bank");
+  refresh();
 }

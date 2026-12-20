@@ -373,3 +373,24 @@ reset role;
 delete from public.bills where description in ('Fatura Banco Teste · Ana', 'Variável qualquer');
 delete from public.recurring_rules where description in ('Fatura Banco Teste · Ana', 'Variável qualquer');
 \echo 'OK: faturas repetem sem valor e sem duplicar'
+
+-- Esconder saldo: o espaço esconde e mostra; outro espaço não mexe.
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+insert into public.bank_accounts (household_id, owner_id, institution, kind, name, balance_cents)
+select m.household_id, m.user_id, 'Banco Oculto', 'bank', 'Banco Oculto', -500000
+from public.household_members m where m.user_id = '00000000-0000-0000-0000-00000000000a';
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+set role authenticated;
+update public.bank_accounts set show_balance = false where institution = 'Banco Oculto';
+reset role;
+do $$ begin assert (select show_balance from public.bank_accounts where institution = 'Banco Oculto'), 'FALHOU: outro espaço escondeu o saldo'; end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+update public.bank_accounts set show_balance = false where institution = 'Banco Oculto';
+do $$ begin assert not (select show_balance from public.bank_accounts where institution = 'Banco Oculto'), 'FALHOU: não escondeu o saldo'; end $$;
+delete from public.bank_accounts where institution = 'Banco Oculto';
+reset role;
+do $$ begin raise notice 'OK: esconder saldo só pelo próprio espaço'; end $$;

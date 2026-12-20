@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { setShowBalance } from "./actions";
 import { CardFace } from "@/components/finance/bank-card";
 import { shortDate } from "@/lib/dates";
 import { cardTheme, type CardView } from "@/lib/finance/banks";
@@ -29,6 +30,8 @@ export type WalletItem =
       /** Conta do mesmo banco e da mesma pessoa, mostrada junto no mesmo cartão. */
       account: {
         id: string;
+        /** A pessoa escolheu mostrar o saldo desta conta. */
+        shown: boolean;
         balanceCents: number | null;
         age: string | null;
         updated: string;
@@ -40,6 +43,7 @@ export type WalletItem =
       institution: string;
       brandColor: string | null;
       owner: string | null;
+      shown: boolean;
       balanceCents: number | null;
       balanceAge: string | null;
       updated: string;
@@ -101,11 +105,17 @@ function AccountFace({
       </div>
       <div className="absolute inset-x-[18px] bottom-[18px]">
         <p className="text-xs" style={{ color: soft }}>
-          Saldo{item.balanceAge ? ` · ${item.balanceAge}` : ""}
+          Saldo{item.shown && item.balanceAge ? ` · ${item.balanceAge}` : ""}
         </p>
-        <p className="money text-[26px] font-semibold leading-tight">
-          {item.balanceCents === null ? "—" : formatBRL(item.balanceCents)}
-        </p>
+        {item.shown ? (
+          <p className="money text-[26px] font-semibold leading-tight">
+            {item.balanceCents === null ? "—" : formatBRL(item.balanceCents)}
+          </p>
+        ) : (
+          <p className="text-[18px] font-semibold leading-tight">
+            Saldo escondido
+          </p>
+        )}
       </div>
     </div>
   );
@@ -146,10 +156,12 @@ export function Wallet({ items }: { items: WalletItem[] }) {
                   owner={item.owner}
                   limitAge={item.limitAge}
                   account={
-                    item.account && {
-                      balanceCents: item.account.balanceCents,
-                      age: item.account.age,
-                    }
+                    item.account?.shown
+                      ? {
+                          balanceCents: item.account.balanceCents,
+                          age: item.account.age,
+                        }
+                      : null
                   }
                 />
               ) : (
@@ -209,7 +221,7 @@ function CardDetails({
             ? `Fechou em ${shortDate(item.closedOn)}. Mande o print da fatura nova.`
             : `Fatura ${item.updated}.`}
       </p>
-      {item.account && (
+      {item.account?.shown && (
         <p className="mt-1 text-xs text-muted">
           Saldo da conta{" "}
           {item.account.updated.replace("atualizada", "atualizado")}.
@@ -265,6 +277,9 @@ function CardDetails({
           As faturas informadas aparecem aqui, mês a mês.
         </p>
       )}
+      {item.account && (
+        <BalanceSwitch id={item.account.id} shown={item.account.shown} />
+      )}
       <Link
         href={`/cartoes/${c.id}`}
         className="mt-4 block text-center text-sm text-muted"
@@ -291,7 +306,9 @@ function AccountDetails({
   return (
     <>
       <p className="text-xs text-muted">
-        Saldo {item.updated.replace("atualizada", "atualizado")}
+        {item.shown
+          ? `Saldo ${item.updated.replace("atualizada", "atualizado")}`
+          : "O saldo desta conta está escondido."}
       </p>
       <Link
         href="/cartoes/print"
@@ -299,6 +316,7 @@ function AccountDetails({
       >
         Atualizar com print
       </Link>
+      <BalanceSwitch id={item.id} shown={item.shown} />
       <Link
         href={`/cartoes/${item.id}`}
         className="mt-4 block text-center text-sm text-muted"
@@ -324,6 +342,43 @@ function Stat({
       <p className={`${money ? "money" : "num"} mt-1 text-base font-semibold`}>
         {value}
       </p>
+    </div>
+  );
+}
+
+/** Mostrar ou esconder o saldo da conta deste banco (fica salvo; nada é apagado). */
+function BalanceSwitch({ id, shown }: { id: string; shown: boolean }) {
+  const [on, setOn] = useState(shown);
+  const [pending, start] = useTransition();
+  return (
+    <div className="mt-4 flex items-center justify-between gap-3 rounded-[16px] bg-veil/[0.05] px-3.5 py-3">
+      <span className="min-w-0">
+        <span className="block text-[15px] font-medium">
+          Mostrar saldo da conta
+        </span>
+        <span className="block text-xs text-muted">
+          {on
+            ? "Aparece no cartão e no dinheiro em conta."
+            : "Escondido: não aparece nem entra no total."}
+        </span>
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label="Mostrar saldo da conta"
+        disabled={pending}
+        onClick={() => {
+          const next = !on;
+          setOn(next);
+          start(() => setShowBalance(id, next));
+        }}
+        className={`relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-60 ${on ? "bg-paid" : "bg-veil/20"}`}
+      >
+        <span
+          className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left] ${on ? "left-[22px]" : "left-0.5"}`}
+        />
+      </button>
     </div>
   );
 }

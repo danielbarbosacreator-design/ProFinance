@@ -89,7 +89,11 @@ async function Cards({
     today,
   );
   const cashAge = ageText(
-    oldest(s.banks.filter((b) => b.balanceCents !== null).map((b) => b.dataAt)),
+    oldest(
+      s.banks
+        .filter((b) => b.showBalance && b.balanceCents !== null)
+        .map((b) => b.dataAt),
+    ),
     today,
   );
   const toUpdate = s.cards.filter(
@@ -151,6 +155,7 @@ async function Cards({
         account: acc
           ? {
               id: acc.id,
+              shown: acc.showBalance,
               balanceCents: acc.balanceCents,
               age: ageText(acc.dataAt, today),
               updated: updatedLabel(acc.dataAt, today),
@@ -167,6 +172,7 @@ async function Cards({
         brandColor: b.brandColor,
         owner: showOwner ? who(b.ownerId) : null,
         balanceCents: b.balanceCents,
+        shown: b.showBalance,
         balanceAge: ageText(b.dataAt, today),
         updated: updatedLabel(b.dataAt, today),
       })),
