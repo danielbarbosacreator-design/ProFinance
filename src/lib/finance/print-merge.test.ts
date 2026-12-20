@@ -79,6 +79,15 @@ describe("vários prints de uma vez", () => {
 });
 
 describe("vencimento que não aparece no print", () => {
+  it("Nubank: vence 7 dias depois do fechamento lido, mesmo sem cartão salvo", () => {
+    const r = fillDue(
+      read({ bank: "Nubank", amount: "774,54", closeOn: "2027-01-10" }),
+      null,
+      "2026-12-20",
+    );
+    expect(r.due).toBe("2027-01-17");
+    expect(r.note.text).toContain("7 dias depois de fechar, 17/01");
+  });
   it("usa o dia guardado no cartão, depois do fechamento lido", () => {
     const r = fillDue(
       read({ amount: "774,54", closeOn: "2027-01-10" }),

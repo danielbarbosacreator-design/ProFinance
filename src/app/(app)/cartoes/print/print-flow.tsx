@@ -437,6 +437,13 @@ export function PrintFlow({
                 id="due_date"
                 name="due_date"
                 type="date"
+                min={
+                  closeOn
+                    ? new Date(Date.parse(closeOn) + 86400000)
+                        .toISOString()
+                        .slice(0, 10)
+                    : undefined
+                }
                 value={due}
                 onChange={(e) => setDue(e.target.value)}
                 className={inputClass}

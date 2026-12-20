@@ -225,6 +225,28 @@ export async function saveFromPrint(
     );
   const match = find(kind);
 
+  // Confere os dados do cartão antes de salvar qualquer coisa: nada fica salvo pela metade.
+  const amount = money(text(formData, "amount"));
+  const due = text(formData, "due_date");
+  const limit = money(text(formData, "limit"));
+  const free = money(text(formData, "free"));
+  const closeDay = text(formData, "close_day")
+    ? day(text(formData, "close_day"))
+    : null;
+  if (amount === "bad" || (amount !== null && amount < 0))
+    return fail("Confira o valor da fatura.");
+  if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due))
+    return fail("Confira o vencimento.");
+  if (amount !== null && !due) return fail("Informe quando a fatura vence.");
+  if (limit === "bad" || (limit !== null && limit <= 0))
+    return fail("Confira o limite total.");
+  if (free === "bad" || (free !== null && free < 0))
+    return fail("Confira o limite livre.");
+  if (limit !== null && free !== null && free > limit)
+    return fail("O limite livre não pode passar do limite total.");
+  if (text(formData, "close_day") && !closeDay)
+    return fail("O dia do fechamento vai de 1 a 31.");
+
   // Saldo da conta (só conta, ou conta junto com o cartão).
   let savedBalance = false;
   if (kind === "bank" || (both && text(formData, "balance"))) {
@@ -256,26 +278,6 @@ export async function saveFromPrint(
   }
   const also = savedBalance ? " e saldo da conta" : "";
 
-  const amount = money(text(formData, "amount"));
-  const due = text(formData, "due_date");
-  const limit = money(text(formData, "limit"));
-  const free = money(text(formData, "free"));
-  const closeDay = text(formData, "close_day")
-    ? day(text(formData, "close_day"))
-    : null;
-  if (amount === "bad" || (amount !== null && amount < 0))
-    return fail("Confira o valor da fatura.");
-  if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due))
-    return fail("Confira o vencimento.");
-  if (amount !== null && !due) return fail("Informe quando a fatura vence.");
-  if (limit === "bad" || (limit !== null && limit <= 0))
-    return fail("Confira o limite total.");
-  if (free === "bad" || (free !== null && free < 0))
-    return fail("Confira o limite livre.");
-  if (limit !== null && free !== null && free > limit)
-    return fail("O limite livre não pode passar do limite total.");
-  if (text(formData, "close_day") && !closeDay)
-    return fail("O dia do fechamento vai de 1 a 31.");
 
   const row: Record<string, unknown> = {
     owner_id: ownerId,

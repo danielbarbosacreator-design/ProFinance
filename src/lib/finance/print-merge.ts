@@ -89,8 +89,18 @@ export function mergeReads(reads: PrintRead[], today: string): PrintRead[] {
 }
 
 /**
- * O print do cartão não mostra o vencimento (ex.: Nubank mostra só o fechamento): usa o dia de vencimento
- * já guardado no cartão, depois do fechamento lido. Sem dia guardado, fica vazio para a pessoa informar.
+ * Bancos com prazo fixo entre fechamento e vencimento, informado pelo próprio banco.
+ * Nubank: fecha sempre 7 dias corridos antes do vencimento (blog.nubank.com.br).
+ */
+const CLOSE_TO_DUE: [string, number][] = [["Nubank", 7]];
+
+const addDays = (iso: string, n: number) =>
+  new Date(Date.parse(iso) + n * 86400000).toISOString().slice(0, 10);
+
+/**
+ * O print do cartão não mostra o vencimento (ex.: Nubank mostra só o fechamento). Nesta ordem:
+ * 1) regra do banco a partir do fechamento lido; 2) dia de vencimento já guardado no cartão, depois do
+ * fechamento; 3) fica vazio para a pessoa informar. Nunca inventa.
  */
 export function fillDue(
   r: PrintRead,
@@ -98,6 +108,21 @@ export function fillDue(
   today: string,
 ): PrintRead {
   if (r.kind === "bank" || !r.amount || r.due) return r;
+  const join = (t: string) => `${r.note.text ? `${r.note.text} ` : ""}${t}`;
+  const gap = CLOSE_TO_DUE.find(([b]) => sameBank(b, r.bank))?.[1];
+  if (gap && r.closeOn) {
+    const due = addDays(r.closeOn, gap);
+    return {
+      ...r,
+      due,
+      note: {
+        ok: r.note.ok,
+        text: join(
+          `O print não mostra o vencimento: no ${r.bank} a fatura vence ${gap} dias depois de fechar, ${due.slice(8, 10)}/${due.slice(5, 7)}.`,
+        ),
+      },
+    };
+  }
   if (!savedDueDay)
     return {
       ...r,
@@ -106,15 +131,15 @@ export function fillDue(
         text: "O print não mostra quando a fatura vence. Informe o vencimento abaixo.",
       },
     };
-  const base = r.closeOn
-    ? new Date(Date.parse(r.closeOn) + 86400000).toISOString().slice(0, 10)
-    : today;
+  const base = r.closeOn ? addDays(r.closeOn, 1) : today;
   return {
     ...r,
     due: nextDue(savedDueDay, base),
     note: {
       ok: r.note.ok,
-      text: `${r.note.text ? `${r.note.text} ` : ""}O vencimento não aparece no print: usei o dia ${savedDueDay}, que já está no cartão.`,
+      text: join(
+        `O vencimento não aparece no print: usei o dia ${savedDueDay}, que já está no cartão.`,
+      ),
     },
   };
 }
