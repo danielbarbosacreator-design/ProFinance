@@ -9,6 +9,8 @@ import {
   labelClass,
 } from "@/components/ui";
 import { AmountPad } from "./amount-pad";
+import { bankColor } from "@/lib/finance/bank-colors";
+import { cardTheme } from "@/lib/finance/banks";
 import type { Bill, Environment } from "@/lib/finance/calc";
 
 type Cat = { id: string; name: string };
@@ -210,19 +212,42 @@ export function BillForm({
           <div>
             <p className={labelClass}>Banco do cartão</p>
             <div className="flex flex-wrap gap-2">
-              {cardBanks.used.map((b) => (
-                <button
-                  key={b}
-                  type="button"
-                  onClick={() => {
-                    setBank(b);
-                    setOtherBank(false);
-                  }}
-                  className={`rounded-full border px-3.5 py-2 text-sm transition ${!otherBank && bank === b ? "border-ink bg-ink text-paper" : "border-line bg-field text-ink"}`}
-                >
-                  {b}
-                </button>
-              ))}
+              {cardBanks.used.map((b) => {
+                const color = bankColor(b);
+                const on = !otherBank && bank === b;
+                const t = color ? cardTheme(color) : null;
+                return (
+                  <button
+                    key={b}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => {
+                      setBank(b);
+                      setOtherBank(false);
+                    }}
+                    style={
+                      on && t
+                        ? {
+                            background: t.background,
+                            color: t.ink,
+                            borderColor: "transparent",
+                            boxShadow: `0 6px 16px ${t.shadow}`,
+                          }
+                        : undefined
+                    }
+                    className={`flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm transition ${on ? (t ? "font-semibold" : "border-ink bg-ink text-paper") : "border-line bg-field text-ink"}`}
+                  >
+                    {!on && color && (
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 rounded-full ring-1 ring-white/20"
+                        style={{ background: color }}
+                      />
+                    )}
+                    {b}
+                  </button>
+                );
+              })}
               <button
                 type="button"
                 onClick={() => {

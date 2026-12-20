@@ -5,7 +5,13 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { payFull, removeBill, undoPayment } from "@/app/(app)/contas/actions";
 import { useToast } from "@/components/toast";
 import type { Bill } from "@/lib/finance/calc";
-import { isCardBill, isOpen, isOverdue, remainingCents } from "@/lib/finance/calc";
+import {
+  isCardBill,
+  isOpen,
+  isOverdue,
+  remainingCents,
+} from "@/lib/finance/calc";
+import { bankColor, billBank } from "@/lib/finance/bank-colors";
 import { formatBRL } from "@/lib/money";
 import { shortDate } from "@/lib/dates";
 import { PayPanel } from "./pay-form";
@@ -24,7 +30,8 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
   useEffect(() => {
     if (!menuOpen) return;
     const close = (e: PointerEvent) => {
-      if (menu.current && !menu.current.contains(e.target as Node)) menu.current.open = false;
+      if (menu.current && !menu.current.contains(e.target as Node))
+        menu.current.open = false;
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
@@ -43,7 +50,10 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
     startPay(async () => {
       const res = await payFull(bill.id);
       if (res.error || !res.paymentId) {
-        toast.show({ message: res.error ?? "Não foi possível pagar.", tone: "error" });
+        toast.show({
+          message: res.error ?? "Não foi possível pagar.",
+          tone: "error",
+        });
         return;
       }
       setDone(true);
@@ -52,7 +62,9 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
         message: `${bill.description} paga · ${formatBRL(res.paidCents ?? 0)}`,
         actionLabel: "Desfazer",
         onAction: () => {
-          void undoPayment(id).then(() => toast.show({ message: "Pagamento desfeito." }));
+          void undoPayment(id).then(() =>
+            toast.show({ message: "Pagamento desfeito." }),
+          );
         },
       });
     });
@@ -63,7 +75,12 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
   const late = isOverdue(bill, today);
 
   const when = receivable
-    ? [bill.dueDate ? `dia ${shortDate(bill.dueDate)}` : null, bill.recurringRuleId ? "todo mês" : null].filter(Boolean).join(" · ") || "entrada"
+    ? [
+        bill.dueDate ? `dia ${shortDate(bill.dueDate)}` : null,
+        bill.recurringRuleId ? "todo mês" : null,
+      ]
+        .filter(Boolean)
+        .join(" · ") || "entrada"
     : bill.status === "paid"
       ? "pago"
       : late
@@ -83,44 +100,93 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
           ? { icon: "bg-soon-soft text-soon-ink", text: "text-soon-ink" }
           : { icon: "bg-field text-muted", text: "text-muted" };
 
+  const bankDot = isCardBill(bill) ? bankColor(billBank(bill)) : null;
+
   return (
-    <li className={`relative rounded-[20px] border border-veil/[0.07] bg-veil/[0.04] px-3.5 py-3 ${menuOpen ? "z-30" : ""}`}>
+    <li
+      className={`relative rounded-[20px] border border-veil/[0.07] bg-veil/[0.04] px-3.5 py-3 ${menuOpen ? "z-30" : ""}`}
+    >
       <div className="flex items-center gap-3">
-        <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${tone.icon}`}>
+        <span
+          aria-hidden="true"
+          className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${tone.icon}`}
+        >
+          {bankDot && (
+            <span
+              className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full ring-2 ring-paper"
+              style={{ background: bankDot }}
+            />
+          )}
           {bill.status === "paid" && !receivable ? (
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M5 12l5 5 9-10" />
+            </svg>
           ) : (
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               {isCardBill(bill) ? (
                 <>
                   <rect x="3" y="5.5" width="18" height="13" rx="2.5" />
                   <path d="M3 10h18M7 15h3" />
                 </>
               ) : (
-                <path d={receivable ? "M12 5v14m0 0l-6-6m6 6l6-6" : "M12 19V5m0 0l-6 6m6-6l6 6"} />
+                <path
+                  d={
+                    receivable
+                      ? "M12 5v14m0 0l-6-6m6 6l6-6"
+                      : "M12 19V5m0 0l-6 6m6-6l6 6"
+                  }
+                />
               )}
             </svg>
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <Link href={`/contas/${bill.id}`} transitionTypes={["nav-forward"]} className="line-clamp-2 break-words font-medium leading-snug">
+          <Link
+            href={`/contas/${bill.id}`}
+            transitionTypes={["nav-forward"]}
+            className="line-clamp-2 break-words font-medium leading-snug"
+          >
             {bill.description}
           </Link>
           <p className={`mt-0.5 text-xs ${tone.text}`}>
             {when}
-            {bill.installmentNumber && bill.installmentTotal ? ` · ${bill.installmentNumber}/${bill.installmentTotal}` : ""}
+            {bill.installmentNumber && bill.installmentTotal
+              ? ` · ${bill.installmentNumber}/${bill.installmentTotal}`
+              : ""}
             {bill.status === "renegotiating" ? " · renegociar" : ""}
           </p>
         </div>
         <div className="text-right">
-          <p className={`money whitespace-nowrap text-sm font-semibold ${bill.amountCents === null ? "font-normal text-muted" : receivable ? "text-ink" : bill.status === "paid" ? "text-muted" : ""}`}>
+          <p
+            className={`money whitespace-nowrap text-sm font-semibold ${bill.amountCents === null ? "font-normal text-muted" : receivable ? "text-ink" : bill.status === "paid" ? "text-muted" : ""}`}
+          >
             {bill.amountCents === null
               ? bill.status === "paid"
                 ? "sem valor"
                 : "a informar"
               : `${receivable ? "+ " : ""}${formatBRL(!receivable && open && rest !== null ? rest : bill.amountCents)}`}
           </p>
-          {!receivable && open && bill.paidCents > 0 && <p className="text-[11px] text-muted">parcial</p>}
+          {!receivable && open && bill.paidCents > 0 && (
+            <p className="text-[11px] text-muted">parcial</p>
+          )}
         </div>
         {open && !receivable && (
           <button
@@ -129,15 +195,40 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
             disabled={busy || done}
             aria-label={`Pagar ${bill.description}`}
             className={`press relative min-w-[64px] rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-              done ? "bg-paid text-paper" : paying ? "bg-ink text-paper" : "bg-veil/10 text-ink hover:bg-veil/15"
+              done
+                ? "bg-paid text-paper"
+                : paying
+                  ? "bg-ink text-paper"
+                  : "bg-veil/10 text-ink hover:bg-veil/15"
             }`}
           >
             {done ? (
-              <svg className="pop-in mx-auto" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg
+                className="pop-in mx-auto"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
                 <path d="M5 12l5 5 9-10" />
               </svg>
             ) : busy ? (
-              <svg className="mx-auto animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+              <svg
+                className="mx-auto animate-spin"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
                 <path d="M20 12a8 8 0 11-8-8" />
               </svg>
             ) : (
@@ -150,16 +241,24 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
           className="relative"
           onToggle={(e) => {
             const el = e.currentTarget;
-            if (el.open) setMenuUp(window.innerHeight - el.getBoundingClientRect().bottom < 240);
+            if (el.open)
+              setMenuUp(
+                window.innerHeight - el.getBoundingClientRect().bottom < 240,
+              );
             setMenuOpen(el.open);
           }}
         >
-          <summary className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-full text-muted hover:bg-field [&::-webkit-details-marker]:hidden" aria-label="Mais opções">
+          <summary
+            className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-full text-muted hover:bg-field [&::-webkit-details-marker]:hidden"
+            aria-label="Mais opções"
+          >
             ⋯
           </summary>
           <div
             className={`popover absolute right-0 z-20 w-40 overflow-hidden rounded-xl border border-line bg-card py-1 text-sm shadow-xl ${
-              menuUp ? "bottom-full mb-1 origin-bottom-right" : "mt-1 origin-top-right"
+              menuUp
+                ? "bottom-full mb-1 origin-bottom-right"
+                : "mt-1 origin-top-right"
             }`}
           >
             {open && !receivable && (
@@ -174,23 +273,36 @@ export function BillItem({ bill, today }: { bill: Bill; today: string }) {
                 Pagar parte
               </button>
             )}
-            <Link href={`/contas/${bill.id}`} transitionTypes={["nav-forward"]} className="block px-3 py-2 hover:bg-field">
+            <Link
+              href={`/contas/${bill.id}`}
+              transitionTypes={["nav-forward"]}
+              className="block px-3 py-2 hover:bg-field"
+            >
               Editar
             </Link>
             <form
               action={removeBill.bind(null, bill.id)}
               onSubmit={(e) => {
-                if (!confirm(`Remover "${bill.description}"?`)) e.preventDefault();
+                if (!confirm(`Remover "${bill.description}"?`))
+                  e.preventDefault();
               }}
             >
-              <button className="w-full px-3 py-2 text-left text-late-ink hover:bg-field">Remover</button>
+              <button className="w-full px-3 py-2 text-left text-late-ink hover:bg-field">
+                Remover
+              </button>
             </form>
           </div>
         </details>
       </div>
       {paying && !receivable && (
         <div className="rise">
-          <PayPanel billId={bill.id} remainingCents={rest} receivable={receivable} today={today} onClose={() => setPaying(false)} />
+          <PayPanel
+            billId={bill.id}
+            remainingCents={rest}
+            receivable={receivable}
+            today={today}
+            onClose={() => setPaying(false)}
+          />
         </div>
       )}
     </li>
