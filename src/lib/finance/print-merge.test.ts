@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeReads, type PrintRead } from "./print-merge";
+import { fillDue, mergeReads, type PrintRead } from "./print-merge";
 
 const read = (p: Partial<PrintRead>): PrintRead => ({
   kind: "credit",
@@ -9,6 +9,7 @@ const read = (p: Partial<PrintRead>): PrintRead => ({
   limit: "",
   free: "",
   closeDay: "",
+  closeOn: "",
   balance: "",
   note: { ok: true, text: "Li o print." },
   ...p,
@@ -36,12 +37,27 @@ describe("vários prints de uma vez", () => {
     ]);
     expect(r[0].amount).toBe("774,54");
   });
-  it("conta e cartão do mesmo banco ficam separados", () => {
+  it("cartão, limite e conta do mesmo banco viram uma conferência só", () => {
     const r = mergeReads([
-      read({ bank: "Nubank", amount: "774,54" }),
-      read({ kind: "bank", bank: "Nubank", balance: "1.000,00" }),
+      read({
+        bank: "Nubank",
+        amount: "774,54",
+        free: "198,90",
+        closeOn: "2027-01-10",
+      }),
+      read({ bank: "Nubank", limit: "1.300,00", free: "198,89" }),
+      read({ kind: "bank", bank: "Nubank", balance: "214,43" }),
     ]);
-    expect(r).toHaveLength(2);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({
+      kind: "both",
+      amount: "774,54",
+      free: "198,90",
+      limit: "1.300,00",
+      balance: "214,43",
+      closeOn: "2027-01-10",
+    });
+    expect(r[0].note.text).toContain("Juntei 3 prints do Nubank");
   });
   it("bancos diferentes e prints sem banco não se juntam", () => {
     const r = mergeReads([
@@ -51,5 +67,35 @@ describe("vários prints de uma vez", () => {
       read({}),
     ]);
     expect(r).toHaveLength(4);
+  });
+});
+
+describe("vencimento que não aparece no print", () => {
+  it("usa o dia guardado no cartão, depois do fechamento lido", () => {
+    const r = fillDue(
+      read({ amount: "774,54", closeOn: "2027-01-10" }),
+      17,
+      "2026-12-20",
+    );
+    expect(r.due).toBe("2027-01-17");
+    expect(r.note.text).toContain("usei o dia 17");
+  });
+  it("sem dia guardado, não inventa: pede para informar", () => {
+    const r = fillDue(
+      read({ amount: "774,54", closeOn: "2027-01-10" }),
+      null,
+      "2026-12-20",
+    );
+    expect(r.due).toBe("");
+    expect(r.note.ok).toBe(false);
+  });
+  it("não mexe quando o print já trouxe o vencimento ou é só conta", () => {
+    expect(
+      fillDue(read({ amount: "1,00", due: "2027-01-05" }), 17, "2026-12-20")
+        .due,
+    ).toBe("2027-01-05");
+    expect(
+      fillDue(read({ kind: "bank", balance: "1,00" }), 17, "2026-12-20").due,
+    ).toBe("");
   });
 });

@@ -195,7 +195,10 @@ export async function saveFromPrint(
   const household = await getHousehold(user.id);
   if (!household) return fail("Crie seu espaço antes.");
 
-  const kind = text(formData, "kind") === "bank" ? "bank" : "credit";
+  const rawKind = text(formData, "kind");
+  // "both": conta e cartão do mesmo banco salvos de uma vez (um print da conta, outros do cartão).
+  const both = rawKind === "both";
+  const kind = rawKind === "bank" ? "bank" : "credit";
   const institution = text(formData, "institution").slice(0, 40);
   if (!institution) return fail("Escolha o banco.");
   const ownerId = text(formData, "owner_id") || user.id;
@@ -212,17 +215,23 @@ export async function saveFromPrint(
   const supabase = await createClient();
   const { data: existing } = await supabase
     .from("bank_accounts")
-    .select("id, institution, owner_id")
-    .eq("kind", kind);
-  const match = (existing ?? []).find(
-    (a) =>
-      a.owner_id === ownerId && sameBank(String(a.institution), institution),
-  );
+    .select("id, kind, institution, owner_id");
+  const find = (k: "credit" | "bank") =>
+    (existing ?? []).find(
+      (a) =>
+        a.kind === k &&
+        a.owner_id === ownerId &&
+        sameBank(String(a.institution), institution),
+    );
+  const match = find(kind);
 
-  if (kind === "bank") {
+  // Saldo da conta (só conta, ou conta junto com o cartão).
+  let savedBalance = false;
+  if (kind === "bank" || (both && text(formData, "balance"))) {
     const balance = money(text(formData, "balance"));
     if (balance === "bad" || balance === null)
       return fail("Informe o saldo da conta.");
+    const acc = find("bank");
     const row = {
       owner_id: ownerId,
       institution,
@@ -231,18 +240,21 @@ export async function saveFromPrint(
       balance_cents: balance,
       data_at: new Date().toISOString(),
     };
-    const { error } = match
+    const { error } = acc
       ? await supabase
           .from("bank_accounts")
           .update({ ...row, updated_at: new Date().toISOString() })
-          .eq("id", match.id)
+          .eq("id", acc.id)
       : await supabase
           .from("bank_accounts")
-          .insert({ ...row, household_id: household.id, kind });
+          .insert({ ...row, household_id: household.id, kind: "bank" });
     if (error) return fail("Não foi possível salvar. Tente de novo.");
     refresh();
-    return finish("/cartoes?ok=conta", `Saldo da conta ${institution} salvo`);
+    if (!both)
+      return finish("/cartoes?ok=conta", `Saldo da conta ${institution} salvo`);
+    savedBalance = true;
   }
+  const also = savedBalance ? " e saldo da conta" : "";
 
   const amount = money(text(formData, "amount"));
   const due = text(formData, "due_date");
@@ -330,7 +342,7 @@ export async function saveFromPrint(
     const check = `/cartoes/${cardId}/atualizar?valor=${amount}&vence=${due}`;
     return finish(
       check,
-      `Cartão ${institution} salvo. A fatura já estava no Início: confira para não duplicar`,
+      `Cartão ${institution}${also} salvos. A fatura já estava no Início: confira para não duplicar`,
       check,
     );
   }
@@ -355,5 +367,8 @@ export async function saveFromPrint(
         : "Cartão salvo, mas a fatura não entrou. Tente atualizar a fatura.",
     );
   refresh();
-  return finish(`/cartoes/${cardId}?ok=fatura`, `Fatura ${institution} salva`);
+  return finish(
+    savedBalance ? "/cartoes?ok=print" : `/cartoes/${cardId}?ok=fatura`,
+    `Fatura ${institution}${also} salvos`,
+  );
 }

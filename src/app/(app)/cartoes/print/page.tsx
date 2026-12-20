@@ -53,11 +53,11 @@ async function Print({
   return (
     <>
       <h1 className="rise mt-3 text-[26px] font-semibold leading-tight tracking-tight">
-        {manual ? "Cartão ou conta" : "Mande um print"}
+        {manual ? "Cartão ou conta" : "Mande os prints"}
       </h1>
       <p className="mt-1 text-sm text-soft">
-        Do cartão: fatura e limite. Da conta: saldo. Sem conectar banco e sem
-        senha.
+        Sem conectar banco e sem senha. Pode ser um banco por vez ou vários
+        juntos.
       </p>
       <PrintFlow
         today={todayISO()}
@@ -69,6 +69,7 @@ async function Print({
           kind: a.kind,
           institution: a.institution,
           ownerId: a.ownerId,
+          dueDay: a.dueDay,
         }))}
         startManual={manual}
         startKind={sp.tipo === "conta" ? "bank" : "credit"}

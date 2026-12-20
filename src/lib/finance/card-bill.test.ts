@@ -85,3 +85,73 @@ describe("readScreen (print da tela do app, textos fictícios)", () => {
     });
   });
 });
+
+// Texto como o OCR devolve as telas do app do Nubank (valores trocados).
+describe("prints reais do app do Nubank", () => {
+  const today = "2026-12-20";
+  it("tela do cartão: fatura atual (valor acima do rótulo), livre e fechamento", () => {
+    const r = readScreen(
+      [
+        "15:53 a 5G (17",
+        "< Cartão de crédito Q O",
+        "R$ 512,30",
+        "Fatura atual - Fecha 10 Jan",
+        "Próximas faturas - R$ 210,00",
+        "Débito automático ativo",
+        "Ajustar limite",
+        "R$ 95,10 disponível >",
+        "R$95",
+        "Pagar fatura Acessar fatura Converter Cartões Nu:",
+        "Acesse a área Vantagens Nu: seus",
+      ].join("\n"),
+      today,
+    );
+    expect(r).toMatchObject({
+      kind: "credit",
+      bank: "Nubank",
+      amountCents: 51230,
+      freeCents: 9510,
+      closeDate: "2027-01-10",
+      dueDate: null,
+    });
+  });
+  it("tela de ajuste de limite: total aprovado e livre, sem virar conta", () => {
+    const r = readScreen(
+      [
+        "< Ajuste de limite",
+        "R$ 2.000,00",
+        "R$ 95,09 disponível para uso",
+        "0 2.000,00",
+        "0) Limite aprovado no cartão >",
+        "R$ 2.000,00",
+        "- R$0,00",
+        "Nu Limite Garantido",
+        "Para compras online, converter em saldo, boletos ou",
+        "O) Limite para NuPay Conheça >",
+      ].join("\n"),
+      today,
+    );
+    expect(r).toMatchObject({
+      kind: "credit",
+      bank: "Nubank",
+      limitCents: 200000,
+      freeCents: 9509,
+      balanceCents: null,
+    });
+  });
+  it("início do app: saldo em conta; outro banco conectado não troca o banco", () => {
+    const r = readScreen(
+      [
+        "Confirme seus dados em poucos cliques",
+        "Saldo em conta >",
+        "R$ 321,00",
+        "itaú - R$ 900,00",
+        "Área Pix e Pagar Pegar Recarga de Caixin",
+        "() Meus cartões",
+        "Cartão >",
+      ].join("\n"),
+      today,
+    );
+    expect(r).toMatchObject({ kind: "bank", bank: "Nubank", balanceCents: 32100 });
+  });
+});

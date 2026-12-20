@@ -11,17 +11,19 @@ import {
 } from "@/components/ui";
 import { sameBank } from "@/lib/finance/bank-colors";
 import { readScreen } from "@/lib/finance/card-bill";
-import { mergeReads, type PrintRead } from "@/lib/finance/print-merge";
+import { fillDue, mergeReads, type PrintRead } from "@/lib/finance/print-merge";
 import { readImageText } from "@/lib/import/ocr";
 import { PdfPasswordError, readPdfText } from "@/lib/import/pdf";
 import { centsToInput } from "@/lib/money";
 import { saveFromPrint, type FormState } from "../actions";
+import { PrintGuide } from "../print-guide";
 
 type Existing = {
   id: string;
   kind: "credit" | "bank";
   institution: string;
   ownerId: string;
+  dueDay: number | null;
 };
 
 /**
@@ -66,7 +68,7 @@ export function PrintFlow({
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const [kind, setKind] = useState<"credit" | "bank">(startKind);
+  const [kind, setKind] = useState<"credit" | "bank" | "both">(startKind);
   const [bank, setBank] = useState("");
   const [owner, setOwner] = useState(meId);
   const [env, setEnv] = useState(environments[0]?.id ?? "");
@@ -77,11 +79,14 @@ export function PrintFlow({
   const [closeDay, setCloseDay] = useState("");
   const [balance, setBalance] = useState("");
 
-  const credit = kind === "credit";
-  const match = existing.find(
-    (a) =>
-      a.kind === kind && a.ownerId === owner && sameBank(a.institution, bank),
-  );
+  const credit = kind !== "bank";
+  const account = kind !== "credit";
+  const find = (k: "credit" | "bank", b = bank, o = owner) =>
+    existing.find(
+      (a) => a.kind === k && a.ownerId === o && sameBank(a.institution, b),
+    );
+  const match = find(kind === "bank" ? "bank" : "credit");
+  const accMatch = kind === "both" ? find("bank") : undefined;
   const first = (n: string) => n.trim().split(/\s+/)[0] || n;
 
   function load(p: PrintRead) {
@@ -106,6 +111,7 @@ export function PrintFlow({
       limit: "",
       free: "",
       closeDay: "",
+      closeOn: "",
       balance: "",
       note: { ok: false, text: "" },
     };
@@ -133,46 +139,37 @@ export function PrintFlow({
           : r.amountCents !== null ||
             r.freeCents !== null ||
             r.limitCents !== null;
-      const main: PrintRead = {
-        kind: k,
-        bank: r.bank ?? "",
-        amount: r.amountCents === null ? "" : centsToInput(r.amountCents),
-        due: r.dueDate ?? "",
-        limit: r.limitCents === null ? "" : centsToInput(r.limitCents),
-        free: r.freeCents === null ? "" : centsToInput(r.freeCents),
-        closeDay: r.closeDate ? String(Number(r.closeDate.slice(8, 10))) : "",
-        balance:
-          k === "bank" && r.balanceCents !== null
-            ? centsToInput(r.balanceCents)
-            : "",
-        note: found
-          ? {
-              ok: true,
-              text: r.bank
-                ? "Li o print. Confira e salve."
-                : "Li o print. Escolha o banco e confira.",
-            }
-          : {
-              ok: false,
-              text: "Não consegui ler os valores desse print. Preencha abaixo.",
-            },
-      };
-      // Tela com conta e cartão juntos (ex.: início do app do banco): vira as duas coisas.
-      if (k === "credit" && found && r.balanceCents !== null)
-        return [
-          main,
-          {
-            ...empty,
-            kind: "bank",
-            bank: r.bank ?? "",
-            balance: centsToInput(r.balanceCents),
-            note: {
-              ok: true,
-              text: "Li o saldo da conta no mesmo print. Confira e salve.",
-            },
-          },
-        ];
-      return [main];
+      // Tela com conta e cartão juntos (ex.: início do app do banco): os dois na mesma conferência.
+      const both = k === "credit" && r.balanceCents !== null;
+      return [
+        {
+          kind: both ? "both" : k,
+          bank: r.bank ?? "",
+          amount: r.amountCents === null ? "" : centsToInput(r.amountCents),
+          due: r.dueDate ?? "",
+          limit: r.limitCents === null ? "" : centsToInput(r.limitCents),
+          free: r.freeCents === null ? "" : centsToInput(r.freeCents),
+          closeDay: r.closeDate ? String(Number(r.closeDate.slice(8, 10))) : "",
+          closeOn: r.closeDate ?? "",
+          balance:
+            k === "bank" || both
+              ? r.balanceCents === null
+                ? ""
+                : centsToInput(r.balanceCents)
+              : "",
+          note: found
+            ? {
+                ok: true,
+                text: r.bank
+                  ? "Li o print. Confira e salve."
+                  : "Li o print. Escolha o banco e confira.",
+              }
+            : {
+                ok: false,
+                text: "Não consegui ler os valores desse print. Preencha abaixo.",
+              },
+        },
+      ];
     } catch (e) {
       return [
         {
@@ -203,7 +200,9 @@ export function PrintFlow({
               : "o print";
         reads.push(...(await parse(files[i], label)));
       }
-      const all = mergeReads(reads);
+      const all = mergeReads(reads).map((r) =>
+        fillDue(r, find("credit", r.bank)?.dueDay ?? null, today),
+      );
       setQueue(all.length > 1 ? all : []);
       setPos(0);
       setSaved([]);
@@ -246,20 +245,7 @@ export function PrintFlow({
     return (
       <div className="mt-6">
         {picker}
-        <ol className="space-y-3">
-          {[
-            "Abra o app do banco na tela do cartão (fatura e limite) ou da conta (saldo).",
-            "Tire um print da tela.",
-            "Mande aqui. Pode mandar vários de uma vez (cartões e contas). O app lê no seu celular e você confere antes de salvar.",
-          ].map((t, i) => (
-            <li key={t} className="flex gap-3 text-[15px]">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-veil/10 text-sm font-semibold">
-                {i + 1}
-              </span>
-              <span className="pt-0.5 text-soft">{t}</span>
-            </li>
-          ))}
-        </ol>
+        <PrintGuide />
         <button
           type="button"
           disabled={!!busy}
@@ -348,24 +334,30 @@ export function PrintFlow({
         </p>
       )}
 
-      <div
-        className="grid grid-cols-2 gap-1 rounded-full bg-veil/[0.06] p-1"
-        role="tablist"
-        aria-label="É cartão ou conta"
-      >
-        {(["credit", "bank"] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={kind === k}
-            onClick={() => setKind(k)}
-            className={`rounded-full py-2.5 text-sm font-semibold transition ${kind === k ? "bg-ink text-paper" : "text-muted"}`}
-          >
-            {k === "credit" ? "Cartão de crédito" : "Conta"}
-          </button>
-        ))}
-      </div>
+      {kind === "both" ? (
+        <p className="text-sm text-soft">
+          Conta e cartão do mesmo banco, juntos.
+        </p>
+      ) : (
+        <div
+          className="grid grid-cols-2 gap-1 rounded-full bg-veil/[0.06] p-1"
+          role="tablist"
+          aria-label="É cartão ou conta"
+        >
+          {(["credit", "bank"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={kind === k}
+              onClick={() => setKind(k)}
+              className={`rounded-full py-2.5 text-sm font-semibold transition ${kind === k ? "bg-ink text-paper" : "text-muted"}`}
+            >
+              {k === "credit" ? "Cartão de crédito" : "Conta"}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div>
         <p className={labelClass}>Banco</p>
@@ -391,8 +383,28 @@ export function PrintFlow({
         </div>
       )}
 
+      {account && kind === "both" && (
+        <div>
+          <label htmlFor="balance" className={labelClass}>
+            Saldo em conta
+          </label>
+          <input
+            id="balance"
+            name="balance"
+            inputMode="decimal"
+            placeholder="0,00"
+            value={balance}
+            onChange={(e) => setBalance(e.target.value)}
+            className={`${inputClass} money`}
+          />
+        </div>
+      )}
+
       {credit ? (
         <>
+          {kind === "both" && (
+            <p className="pt-1 text-[15px] font-semibold">Cartão de crédito</p>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="amount" className={labelClass}>
@@ -508,11 +520,15 @@ export function PrintFlow({
       )}
 
       <p className="text-xs text-muted">
-        {match
-          ? `Vai atualizar ${credit ? "o cartão" : "a conta"} ${bank} que já está cadastrad${credit ? "o" : "a"}.`
-          : bank
-            ? `Vai cadastrar ${credit ? "o cartão" : "a conta"} ${bank}.`
-            : "Escolha o banco para salvar."}
+        {!bank
+          ? "Escolha o banco para salvar."
+          : kind === "both"
+            ? match || accMatch
+              ? `Vai atualizar o ${bank} (conta e cartão).`
+              : `Vai cadastrar o ${bank} (conta e cartão).`
+            : match
+              ? `Vai atualizar ${credit ? "o cartão" : "a conta"} ${bank} que já está cadastrad${credit ? "o" : "a"}.`
+              : `Vai cadastrar ${credit ? "o cartão" : "a conta"} ${bank}.`}
         {credit && amount ? " A fatura entra no Início, sem duplicar." : ""}
       </p>
       <FormMessage key={state.at} error={state.error} />

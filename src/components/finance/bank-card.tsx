@@ -10,12 +10,15 @@ export function CardFace({
   owner,
   large = false,
   limitAge = null,
+  account = null,
 }: {
   card: CardView;
   owner: string | null;
   large?: boolean;
   /** "há 5 dias" quando o limite livre já pode estar velho. */
   limitAge?: string | null;
+  /** Conta do mesmo banco e da mesma pessoa: o cartão vira "conta e cartão", com o saldo ao lado do livre. */
+  account?: { balanceCents: number | null; age: string | null } | null;
 }) {
   const t = cardTheme(card.brandColor);
   const soft =
@@ -51,9 +54,11 @@ export function CardFace({
             {card.institution}
           </p>
           <p className="truncate text-xs" style={{ color: soft }}>
-            {card.name && card.name !== card.institution
-              ? `${cap(card.name)} · crédito`
-              : "Cartão de crédito"}
+            {account
+              ? "Conta e cartão"
+              : card.name && card.name !== card.institution
+                ? `${cap(card.name)} · crédito`
+                : "Cartão de crédito"}
           </p>
         </div>
         {owner && (
@@ -75,26 +80,53 @@ export function CardFace({
       )}
 
       <div className="absolute inset-x-[18px] bottom-4">
-        <div className="flex items-end justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[11px]" style={{ color: soft }}>
-              Livre{limitAge ? ` · ${limitAge}` : ""}
-            </p>
-            <p
-              className={`money font-semibold leading-tight ${large ? "text-[30px]" : "text-[26px]"}`}
-            >
-              {free === null ? "—" : formatBRL(free)}
-            </p>
+        {account ? (
+          <div className="grid grid-cols-2 gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-[11px]" style={{ color: soft }}>
+                Na conta{account.age ? ` · ${account.age}` : ""}
+              </p>
+              <p
+                className={`money truncate font-semibold leading-tight ${large ? "text-[26px]" : "text-[22px]"}`}
+              >
+                {account.balanceCents === null
+                  ? "—"
+                  : formatBRL(account.balanceCents)}
+              </p>
+            </div>
+            <div className="min-w-0 text-right">
+              <p className="truncate text-[11px]" style={{ color: soft }}>
+                Livre no cartão{limitAge ? ` · ${limitAge}` : ""}
+              </p>
+              <p
+                className={`money truncate font-semibold leading-tight ${large ? "text-[26px]" : "text-[22px]"}`}
+              >
+                {free === null ? "—" : formatBRL(free)}
+              </p>
+            </div>
           </div>
-          {card.cardBrand && (
-            <span
-              className="shrink-0 text-[10px] tracking-[0.14em]"
-              style={{ color: soft }}
-            >
-              {card.cardBrand.toUpperCase()}
-            </span>
-          )}
-        </div>
+        ) : (
+          <div className="flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px]" style={{ color: soft }}>
+                Livre{limitAge ? ` · ${limitAge}` : ""}
+              </p>
+              <p
+                className={`money font-semibold leading-tight ${large ? "text-[30px]" : "text-[26px]"}`}
+              >
+                {free === null ? "—" : formatBRL(free)}
+              </p>
+            </div>
+            {card.cardBrand && (
+              <span
+                className="shrink-0 text-[10px] tracking-[0.14em]"
+                style={{ color: soft }}
+              >
+                {card.cardBrand.toUpperCase()}
+              </span>
+            )}
+          </div>
+        )}
         {card.usedPct !== null && card.creditLimitCents !== null ? (
           <>
             <div

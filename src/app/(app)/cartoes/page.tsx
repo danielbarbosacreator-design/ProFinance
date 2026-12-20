@@ -20,6 +20,8 @@ import {
 import { formatBRL } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { CartIcon, firstName, updatedLabel } from "./parts";
+import { sameBank } from "@/lib/finance/bank-colors";
+import { PrintGuide } from "./print-guide";
 import { Wallet, type WalletBill, type WalletItem } from "./wallet";
 
 export const metadata: Metadata = { title: "Cartões" };
@@ -116,10 +118,23 @@ async function Cards({
       });
     billsOf.set(cardId, list);
   }
+  // Conta e cartão do mesmo banco e da mesma pessoa viram um cartão só na carteira.
+  const paired = new Map<string, (typeof s.banks)[number]>();
+  for (const c of s.cards) {
+    const acc = s.banks.find(
+      (b) =>
+        b.ownerId === c.ownerId &&
+        sameBank(b.institution, c.institution) &&
+        ![...paired.values()].some((p) => p.id === b.id),
+    );
+    if (acc) paired.set(c.id, acc);
+  }
+  const pairedIds = new Set([...paired.values()].map((b) => b.id));
   const items: WalletItem[] = [
     ...s.cards.map((c) => {
       const cycle = cardCycle(c, today);
       const upd = billUpdateDue(c, today);
+      const acc = paired.get(c.id);
       return {
         kind: "credit" as const,
         id: c.id,
@@ -133,25 +148,35 @@ async function Cards({
         closedOn: upd.closedOn,
         updated: updatedLabel(c.dataAt, today),
         bills: billsOf.get(c.id) ?? [],
+        account: acc
+          ? {
+              id: acc.id,
+              balanceCents: acc.balanceCents,
+              age: ageText(acc.dataAt, today),
+              updated: updatedLabel(acc.dataAt, today),
+            }
+          : null,
       };
     }),
-    ...s.banks.map((b) => ({
-      kind: "bank" as const,
-      id: b.id,
-      institution: b.institution,
-      brandColor: b.brandColor,
-      owner: showOwner ? who(b.ownerId) : null,
-      balanceCents: b.balanceCents,
-      balanceAge: ageText(b.dataAt, today),
-      updated: updatedLabel(b.dataAt, today),
-    })),
+    ...s.banks
+      .filter((b) => !pairedIds.has(b.id))
+      .map((b) => ({
+        kind: "bank" as const,
+        id: b.id,
+        institution: b.institution,
+        brandColor: b.brandColor,
+        owner: showOwner ? who(b.ownerId) : null,
+        balanceCents: b.balanceCents,
+        balanceAge: ageText(b.dataAt, today),
+        updated: updatedLabel(b.dataAt, today),
+      })),
   ];
 
   return (
     <>
-      {sp.ok === "conta" && (
+      {(sp.ok === "conta" || sp.ok === "print") && (
         <p className="pop-in mb-3 rounded-2xl bg-paid-soft px-4 py-3 text-sm font-medium text-paid-ink">
-          Conta salva.
+          {sp.ok === "print" ? "Salvo." : "Conta salva."}
         </p>
       )}
       <div className="rise flex items-center justify-between gap-3">
@@ -273,7 +298,7 @@ async function Cards({
 
           <Wallet items={items} />
           <p className="mt-6 text-center text-xs text-muted">
-            Para adicionar ou atualizar, toque no + e mande o print.
+            Para adicionar ou atualizar, toque no + e mande os prints.
           </p>
         </>
       )}
@@ -287,25 +312,14 @@ function Welcome() {
       <h2 className="text-[20px] font-semibold leading-snug">
         Seus cartões e contas, sem dar acesso ao banco
       </h2>
-      <ol className="mt-4 space-y-3">
-        {[
-          "Abra o app do banco na tela do cartão ou da conta.",
-          "Tire um print.",
-          "Mande aqui: o app lê a fatura, o limite ou o saldo, e você confere.",
-        ].map((t, i) => (
-          <li key={t} className="flex gap-3 text-sm">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-veil/10 text-xs font-semibold">
-              {i + 1}
-            </span>
-            <span className="pt-0.5 text-soft">{t}</span>
-          </li>
-        ))}
-      </ol>
+      <div className="mt-4">
+        <PrintGuide compact />
+      </div>
       <Link
         href="/cartoes/print"
         className="press mt-5 flex w-full items-center justify-center rounded-xl bg-brand py-3.5 text-[15px] font-semibold text-on-brand"
       >
-        Mandar print
+        Mandar prints
       </Link>
       <Link
         href="/cartoes/print?manual=1"

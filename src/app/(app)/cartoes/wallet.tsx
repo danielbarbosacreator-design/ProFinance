@@ -26,6 +26,13 @@ export type WalletItem =
       closedOn: string | null;
       updated: string;
       bills: WalletBill[];
+      /** Conta do mesmo banco e da mesma pessoa, mostrada junto no mesmo cartão. */
+      account: {
+        id: string;
+        balanceCents: number | null;
+        age: string | null;
+        updated: string;
+      } | null;
     }
   | {
       kind: "bank";
@@ -138,6 +145,12 @@ export function Wallet({ items }: { items: WalletItem[] }) {
                   card={item.card}
                   owner={item.owner}
                   limitAge={item.limitAge}
+                  account={
+                    item.account && {
+                      balanceCents: item.account.balanceCents,
+                      age: item.account.age,
+                    }
+                  }
                 />
               ) : (
                 <AccountFace item={item} />
@@ -196,11 +209,23 @@ function CardDetails({
             ? `Fechou em ${shortDate(item.closedOn)}. Mande o print da fatura nova.`
             : `Fatura ${item.updated}.`}
       </p>
+      {item.account && (
+        <p className="mt-1 text-xs text-muted">
+          Saldo da conta{" "}
+          {item.account.updated.replace("atualizada", "atualizado")}.
+        </p>
+      )}
       <Link
-        href={`/cartoes/${c.id}/atualizar`}
+        href="/cartoes/print"
         className="press mt-3 flex w-full items-center justify-center rounded-xl bg-brand py-3 text-[15px] font-semibold text-on-brand"
       >
-        Atualizar fatura
+        Atualizar com prints
+      </Link>
+      <Link
+        href={`/cartoes/${c.id}/atualizar`}
+        className="mt-2.5 block text-center text-sm text-soft"
+      >
+        Digitar a fatura
       </Link>
 
       <h3 className="mt-5 text-[15px] font-semibold">Faturas</h3>
@@ -246,6 +271,14 @@ function CardDetails({
       >
         Editar ou remover cartão
       </Link>
+      {item.account && (
+        <Link
+          href={`/cartoes/${item.account.id}`}
+          className="mt-2 block text-center text-sm text-muted"
+        >
+          Editar ou remover conta
+        </Link>
+      )}
     </>
   );
 }
@@ -261,10 +294,10 @@ function AccountDetails({
         Saldo {item.updated.replace("atualizada", "atualizado")}
       </p>
       <Link
-        href="/cartoes/print?tipo=conta"
+        href="/cartoes/print"
         className="press mt-3 flex w-full items-center justify-center rounded-xl bg-brand py-3 text-[15px] font-semibold text-on-brand"
       >
-        Atualizar saldo
+        Atualizar com print
       </Link>
       <Link
         href={`/cartoes/${item.id}`}

@@ -42,7 +42,11 @@ const TOTAL_LABELS = [
   "pagamento total",
 ];
 const NOT_TOTAL =
-  /minimo|limite|parcela|juros|anterior|credito rotativo|saldo restante|encargos|iof|cet\b/;
+  /minimo|limite|parcela|juros|anterior|proxima|futura|credito rotativo|saldo restante|encargos|iof|cet\b/;
+
+/** Linha que é só um valor (o número grande em destaque, com o rótulo embaixo). */
+const ONLY_MONEY =
+  /^[<>\s-]*(?:R\$\s*)?-?\s?\d{1,3}(?:\.\d{3})*,\d{2}[<>\s]*$/;
 
 function amountsIn(line: string): number[] {
   return (line.match(MONEY) ?? [])
@@ -50,9 +54,18 @@ function amountsIn(line: string): number[] {
     .filter((c): c is number => c !== null && c > 0);
 }
 
-/** Primeiro valor na própria linha do rótulo ou nas duas seguintes (prints quebram o rótulo do valor). */
+/**
+ * Primeiro valor na própria linha do rótulo; senão o número em destaque logo acima (apps de banco
+ * mostram o valor grande com o rótulo embaixo); senão as duas linhas seguintes.
+ */
 function amountNear(lines: string[], norm: string[], i: number): number | null {
-  for (let j = i; j <= Math.min(i + 2, lines.length - 1); j++) {
+  const own = amountsIn(lines[i]);
+  if (own.length) return own[0];
+  if (i > 0 && ONLY_MONEY.test(lines[i - 1])) {
+    const above = amountsIn(lines[i - 1]);
+    if (above.length) return above[0];
+  }
+  for (let j = i + 1; j <= Math.min(i + 2, lines.length - 1); j++) {
     if (j > i && NOT_TOTAL.test(norm[j])) continue;
     const a = amountsIn(lines[j]);
     if (a.length) return a[0];
@@ -109,9 +122,21 @@ export function readCardBill(text: string, today: string): CardBillRead {
   let freeCents: number | null = null;
   const fi = norm.findIndex(
     (l) =>
-      l.includes("limite disponivel") || l.includes("disponivel para compras"),
+      l.includes("limite disponivel") ||
+      l.includes("disponivel para compras") ||
+      l.includes("disponivel para uso"),
   );
   if (fi >= 0) freeCents = amountNear(lines, norm, fi);
+  else if (/fatura|limite/.test(norm.join(" "))) {
+    // Tela do cartão: "R$ 198,90 disponível" (valor e palavra na mesma linha, sem "saldo").
+    const k = norm.findIndex(
+      (l, i) =>
+        /\bdisponivel\b/.test(l) &&
+        !/saldo/.test(l) &&
+        amountsIn(lines[i]).length > 0,
+    );
+    if (k >= 0) freeCents = amountsIn(lines[k])[0];
+  }
 
   let dueDate: string | null = null;
   for (let i = 0; i < norm.length && !dueDate; i++) {
@@ -153,6 +178,22 @@ export function nextDue(dueDay: number, today: string): string {
   return m === 12 ? pick(y + 1, 1) : pick(y, m + 1);
 }
 
+/**
+ * Telas que não escrevem o nome do banco: reconhece pelas palavras próprias do app.
+ * Vem antes do nome porque a tela pode mostrar outro banco conectado (ex.: um atalho do Itaú no Nubank).
+ */
+const FINGERPRINTS: [string, RegExp][] = [
+  [
+    "Nubank",
+    /\bnu ?(bank|pay|conta|invest)\b|\bnu limite\b|vantagens nu\b|\bcaixin(ha|has)?\b|\barea pix e\b/,
+  ],
+];
+
+function bankOf(all: string): string | null {
+  for (const [name, re] of FINGERPRINTS) if (re.test(all)) return name;
+  return BANKS.find((b) => all.includes(` ${normalize(b)} `)) ?? null;
+}
+
 export type ScreenRead = CardBillRead & {
   /** Cartão (fatura/limite) ou conta (saldo); null quando o texto não deixa claro. */
   kind: "credit" | "bank" | null;
@@ -184,22 +225,25 @@ export function readScreen(text: string, today: string): ScreenRead {
   const norm = lines.map(normalize);
   const all = ` ${norm.join(" ")} `;
 
-  const credit = /fatura|limite|cartao de credito|credito/.test(all);
-  const account = /saldo|conta corrente|na conta|em conta/.test(all);
-  const kind =
-    credit && !(/saldo/.test(all) && !/fatura/.test(all))
-      ? "credit"
-      : account
-        ? "bank"
-        : null;
+  // Sinais fortes de cada tela ("converter em saldo" numa tela de limite não faz dela uma conta).
+  const credit =
+    /fatura|limite (disponivel|aprovado|total|de credito)|ajuste de limite|disponivel para uso|cartao de credito/.test(
+      all,
+    );
+  const account =
+    /saldo (em conta|disponivel|atual|total)|conta corrente|^saldo\b/m.test(
+      norm.join("\n"),
+    );
+  const kind = credit ? "credit" : account ? "bank" : null;
 
-  const bank = BANKS.find((b) => all.includes(` ${normalize(b)} `)) ?? null;
+  const bank = bankOf(all);
 
   const limitCents = labeled(
     lines,
     norm,
     (l) =>
-      /limite (total|de credito|do cartao)/.test(l) && !/disponivel/.test(l),
+      /limite (total|de credito|do cartao|aprovado)/.test(l) &&
+      !/disponivel/.test(l),
   );
   let closeDate: string | null = null;
   for (let i = 0; i < norm.length && !closeDate; i++) {
