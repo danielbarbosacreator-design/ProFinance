@@ -297,6 +297,10 @@ do $$ begin
   assert (select amount_cents is null and due_date = '2027-01-17' and card_bank = 'Banco Teste' from public.bills where description = 'Fatura Banco Teste · Ana'), 'FALHOU: fatura deve nascer sem valor, no dia, com o banco';
   assert (select count(*) from public.bills where description = 'Variável qualquer') = 0, 'FALHOU: recorrência comum sem valor não deve gerar';
 end $$;
+-- editar como pessoa comum (não admin): o app manda banco e dono da fatura em toda edição
+update public.bills set card_bank = 'Banco Teste', card_owner = '00000000-0000-0000-0000-00000000000a', description = 'Fatura Banco Teste · Ana' where description = 'Fatura Banco Teste · Ana';
+update public.bills set card_bank = null, card_owner = null where description = 'F01 Banco Teste';
+update public.recurring_rules set card_bank = 'Banco Teste', card_owner = null where description = 'Fatura Banco Teste · Ana';
 reset role;
 delete from public.bills where description in ('Fatura Banco Teste · Ana', 'Variável qualquer');
 delete from public.recurring_rules where description in ('Fatura Banco Teste · Ana', 'Variável qualquer');
