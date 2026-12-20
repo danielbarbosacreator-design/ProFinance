@@ -26,6 +26,31 @@ Deno.serve(async (req) => {
     return json({ error: "forbidden" }, 403);
 
   await appServer(); // garante as chaves na primeira execução
+
+  // Teste manual (só quem tem o segredo do agendamento, ou seja, o próprio banco): um aviso para os aparelhos
+  // de uma pessoa, sem registrar o dia e sem afetar o lembrete das 8h.
+  const t = req.method === "POST" ? await req.json().catch(() => null) : null;
+  if (t && typeof t.test_user === "string") {
+    if (
+      !/^[0-9a-f-]{36}$/i.test(t.test_user) ||
+      typeof t.title !== "string" ||
+      typeof t.body !== "string"
+    )
+      return json({ error: "bad test" }, 400);
+    const own = await sql<
+      Sub[]
+    >`select id, endpoint, p256dh, auth from public.push_subscriptions where user_id = ${t.test_user}`;
+    const url =
+      typeof t.url === "string" && t.url.startsWith("/") ? t.url : "/painel";
+    return json(
+      await sendTo(own, {
+        title: t.title.slice(0, 80),
+        body: t.body.slice(0, 240),
+        url,
+        tag: "pf-teste",
+      }),
+    );
+  }
   const today = dayBR(0);
   const tomorrow = dayBR(1);
   const yesterday = dayBR(-1);
